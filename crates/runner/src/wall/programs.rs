@@ -142,7 +142,7 @@ pub(crate) fn row(line: &str) -> Option<(IpAddr, u16, u64)> {
         8 => IpAddr::from(Ipv4Addr::from(word(0)?)),
         32 => {
             let mut bytes = [0; 16];
-            for (n, four) in bytes.chunks_exact_mut(4).enumerate() {
+            for (n, four) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 four.copy_from_slice(&word(n * 8)?);
             }
             Ipv6Addr::from(bytes).to_canonical()

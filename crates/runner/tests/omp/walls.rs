@@ -1869,7 +1869,9 @@ async fn a_job_says_where_it_went_and_a_narrowed_one_goes_nowhere_else() {
     let commands = [
         curl(format!("http://127.0.0.1:{first}/")),
         curl(format!("http://127.0.0.1:{second}/")),
-        curl(format!("--data-binary @sent.txt http://127.0.0.1:{third}/")),
+        curl(format!(
+            "-H Expect: --data-binary @sent.txt http://127.0.0.1:{third}/"
+        )),
     ];
     let calls: Vec<_> = commands
         .iter()
