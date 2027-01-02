@@ -5,6 +5,7 @@
 //! one and puts the key in on the way: the session holds only a token that means nothing anywhere else, so no key of a
 //! model is in anything a job can read.
 
+use super::programs::{self, Answering};
 use super::rules::{Rules, Verdict, networks};
 use crate::models::{self, Held};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -12,7 +13,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError,
@@ -24,7 +25,7 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf},
     net::{TcpListener, TcpStream},
-    sync::{mpsc, watch},
+    sync::{mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
     time::timeout,
 };
@@ -38,6 +39,11 @@ use vera_protocol::{Notice, Traffic};
 
 /// The name of the tool of an ask that a connection raises, and not a tool of omp.
 pub(crate) const NETWORK: &str = "network";
+/// The same for a port of this computer where a program of the person answers.
+pub(crate) const PROGRAM: &str = "program";
+/// The name a job asks the proxy for a port of this computer by, where its programs cannot be told of the ports they
+/// connect to: nobody else answers for a name under `invalid`.
+pub(crate) const PORTS: &str = "port.vera.invalid";
 /// The ports mail is sent through.
 const MAIL: [u16; 4] = [25, 465, 587, 2525];
 /// Connections of one session at a time: the runner's own are shared by all.
@@ -200,6 +206,8 @@ struct Destination {
     id: String,
     /// What was asked about: a yes opens these and no others, whatever the name answers later.
     addresses: Vec<SocketAddr>,
+    /// The programs that answered there when asked, where it is this computer: the yes is for these.
+    programs: Vec<Answering>,
     answer: watch::Sender<Option<bool>>,
     /// The connections waiting for the answer.
     waiting: usize,
@@ -320,11 +328,26 @@ impl Asks {
         host: &str,
         port: u16,
         found: Vec<SocketAddr>,
+        programs: &[Answering],
         gone: impl Future<Output = ()>,
     ) -> Result<Option<(Vec<SocketAddr>, Yes)>, bool> {
-        let key = (named(host), port);
+        // A program of this computer is one whatever the name it was reached by.
+        let key = match programs::base(&found) {
+            Some(_) if programs.is_empty() => (named(host), port),
+            Some(ip) => (ip, port),
+            None => (named(host), port),
+        };
         let (waiter, addresses, mut answer) = {
             let mut asked = self.asked();
+            // Another program is on the port than the one asked about: what was said of it does not hold.
+            if let Some(destination) = asked.of.get(&key)
+                && destination.programs != programs
+            {
+                if destination.pending() {
+                    let _ = self.tell.send(Event::Withdrawn(destination.id.clone()));
+                }
+                asked.of.remove(&key);
+            }
             if let Some(destination) = asked.of.get(&key)
                 && !destination.pending()
             {
@@ -358,14 +381,19 @@ impl Asks {
             }
             let destination = asked.of.entry(key.clone()).or_insert_with(|| {
                 let id = format!("net-{}", Uuid::new_v4());
+                let (tool, reaches) = match programs {
+                    [] => (NETWORK, vec![shown(host, port, &found)]),
+                    programs => (PROGRAM, answering(port, programs)),
+                };
                 // Nobody is listening when the process is ending.
                 let _ = self.tell.send(Event::Outside(Outside {
                     id: id.clone(),
-                    tool: NETWORK.into(),
-                    reaches: vec![shown(host, port, &found)],
+                    tool: tool.into(),
+                    reaches,
                 }));
                 Destination {
                     id,
+                    programs: programs.to_vec(),
                     addresses: found,
                     answer: watch::Sender::new(None),
                     waiting: 0,
@@ -432,11 +460,27 @@ fn shown(host: &str, port: u16, found: &[SocketAddr]) -> String {
     format!("{reaches} ({})", there.join(", "))
 }
 
+/// The port of this computer the person is asked about, and the programs that answer there, each by its file.
+fn answering(port: u16, programs: &[Answering]) -> Vec<String> {
+    let mut reaches = vec![format!("localhost:{port}")];
+    for one in programs {
+        if let Some((_, path)) = &one.program {
+            let path = path.to_string_lossy().into_owned();
+            if !reaches.contains(&path) {
+                reaches.push(path);
+            }
+        }
+    }
+    reaches
+}
+
 /// The bytes of one destination, counted as they pass.
 #[derive(Debug, Default)]
 struct Counts {
     sent: AtomicU64,
     received: AtomicU64,
+    /// A connection there was refused and that is still to be told.
+    refused: AtomicBool,
 }
 
 /// Where a job connected and how much went each way: never what.
@@ -474,7 +518,9 @@ impl Log {
                 counts.sent.load(Ordering::Relaxed),
                 counts.received.load(Ordering::Relaxed),
             );
-            Arc::strong_count(counts) > 1 || logged.told != Some(now)
+            Arc::strong_count(counts) > 1
+                || logged.told != Some(now)
+                || counts.refused.load(Ordering::Relaxed)
         });
         self.full.store(false, Ordering::Relaxed);
     }
@@ -487,13 +533,15 @@ impl Log {
                 let sent = logged.counts.sent.load(Ordering::Relaxed);
                 let received = logged.counts.received.load(Ordering::Relaxed);
                 let before = logged.told.replace((sent, received));
-                (before != Some((sent, received))).then(|| {
+                let refused = logged.counts.refused.swap(false, Ordering::Relaxed);
+                (refused || before != Some((sent, received))).then(|| {
                     let (was_sent, was_received) = before.unwrap_or_default();
                     Traffic {
                         host: host.clone(),
                         port: *port,
                         sent: sent - was_sent,
                         received: received - was_received,
+                        refused,
                     }
                 })
             })
@@ -563,11 +611,30 @@ async fn reach(
     host: &str,
     port: u16,
 ) -> Result<(Counted, Option<Yes>), (&'static str, String)> {
-    if host.len() > LONGEST_HOST {
+    let (counts, addresses, yes) = permitted(gate, client, rest, host, port).await?;
+    let service = dial(&addresses)
+        .await
+        .map_err(|_| ("502 Bad Gateway", "nobody answers there\n".to_owned()))?;
+    Ok((Counted { service, counts }, yes))
+}
+
+/// What is to be counted of a place the job may reach, where it leads and what tells when its yes ends. On record
+/// whatever the answer.
+async fn permitted(
+    gate: &Gate,
+    client: &mut (impl AsyncRead + Unpin),
+    rest: &mut Vec<u8>,
+    host: &str,
+    port: u16,
+) -> Result<(Arc<Counts>, Vec<SocketAddr>, Option<Yes>), (&'static str, String)> {
+    // Letters of another alphabet would make one name pass for another where it is shown: a name of theirs is sent as
+    // `xn--`.
+    let written = |b: u8| b.is_ascii_alphanumeric() || b"-._:%".contains(&b);
+    if host.len() > LONGEST_HOST || !host.bytes().all(written) {
         return Err(("400 Bad Request", "not an address\n".to_owned()));
     }
     // On record before the name is looked up: a name alone carries what is written in it to whoever answers for it.
-    let counts = match gate.rules.of_omp(host) {
+    let counts = match gate.rules().of_omp(host) {
         true => Some(Arc::default()),
         false => gate.log.open(host, port),
     };
@@ -583,22 +650,60 @@ async fn reach(
         let why = "it has tried too many places in this turn";
         return Err(("403 Forbidden", refused_for(host, port, why)));
     };
+    match admitted(gate, client, rest, host, port).await {
+        Ok((addresses, yes)) => Ok((counts, addresses, yes)),
+        Err(refusal) => {
+            // A port where nothing answers refused nobody.
+            if refusal.0.starts_with("403") {
+                counts.refused.store(true, Ordering::Relaxed);
+            }
+            Err(refusal)
+        }
+    }
+}
+
+/// Where a connection to `host` may go, or what refuses it.
+async fn admitted(
+    gate: &Gate,
+    client: &mut (impl AsyncRead + Unpin),
+    rest: &mut Vec<u8>,
+    host: &str,
+    port: u16,
+) -> Result<(Vec<SocketAddr>, Option<Yes>), (&'static str, String)> {
     let mut yes = None;
-    let addresses = match gate.rules.check(host, port).await {
+    let addresses = match gate.rules().check(host, port).await {
         Verdict::Open(addresses) => addresses,
         Verdict::Ask(found) => {
-            let settled = gate.asks.settle(host, port, found, left(client, rest));
-            let settled = settled.await.map_err(|again| {
-                let why = if again {
-                    "the person was asked too many times in this turn"
-                } else {
-                    "too many connections already wait for the person to answer"
-                };
-                ("403 Forbidden", refused_for(host, port, why))
-            })?;
+            let settled = gate.asks.settle(host, port, found, &[], left(client, rest));
+            let settled = settled.await.map_err(|again| limited(host, port, again))?;
             let (addresses, given) = settled.unzip();
             yes = given;
             addresses.unwrap_or_default()
+        }
+        Verdict::Program(found) => {
+            let asked = programs::asked(&found);
+            let mut there = programs::answering(&asked).await;
+            loop {
+                if there.is_empty() {
+                    let why = format!("nothing of this computer answers on port {port}\n");
+                    return Err(("502 Bad Gateway", why));
+                }
+                let settled = gate
+                    .asks
+                    .settle(host, port, asked.clone(), &there, left(client, rest))
+                    .await
+                    .map_err(|again| limited(host, port, again))?;
+                let Some((_, given)) = settled else {
+                    break Vec::new();
+                };
+                // Between the question and the yes another program may have taken the port: that one is asked anew.
+                let now = programs::answering(&asked).await;
+                if now == there {
+                    yes = Some(given);
+                    break there.iter().map(|one| one.at).collect();
+                }
+                there = now;
+            }
         }
         Verdict::Closed => Vec::new(),
         Verdict::Vera => {
@@ -611,22 +716,84 @@ async fn reach(
     if addresses.is_empty() {
         return Err(("403 Forbidden", closed_to(host, port)));
     }
-    let service = dial(&addresses)
-        .await
-        .map_err(|_| ("502 Bad Gateway", "nobody answers there\n".to_owned()))?;
-    Ok((Counted { service, counts }, yes))
+    Ok((addresses, yes))
+}
+
+/// The refusal of a limit on asking.
+fn limited(host: &str, port: u16, again: bool) -> (&'static str, String) {
+    let why = if again {
+        "the person was asked too many times in this turn"
+    } else {
+        "too many connections already wait for the person to answer"
+    };
+    ("403 Forbidden", refused_for(host, port, why))
 }
 
 /// What the proxy of one session holds.
 #[derive(Debug)]
 pub(crate) struct Gate {
     pub token: String,
-    pub rules: Rules,
+    /// What the job may reach, as it is now: see [`Gate::narrow`].
+    pub rules: Arc<Allowing>,
     /// What the person is asked about.
     pub asks: Arc<Asks>,
     /// Where the job connected.
     pub log: Arc<Log>,
     pub routes: Vec<Route>,
+    /// Where the job asks for a port of this computer to be lent to it, see [`PORTS`]. Nothing where its programs are
+    /// asked about as they connect.
+    pub lend: Option<mpsc::UnboundedSender<Lend>>,
+}
+
+/// A port of this computer the job was allowed, to be given a port of the runner's that leads there.
+#[derive(Debug)]
+pub(crate) struct Lend {
+    port: u16,
+    at: oneshot::Sender<Option<u16>>,
+}
+
+impl Gate {
+    fn rules(&self) -> Arc<Rules> {
+        self.rules.now()
+    }
+}
+
+/// The rules of one session, which a change of what its agent is narrowed to replaces while it runs.
+#[derive(Debug)]
+pub(crate) struct Allowing {
+    rules: Mutex<Arc<Rules>>,
+    /// Counts the replacements: a connection made under one ends with it.
+    changed: watch::Sender<u32>,
+}
+
+impl Allowing {
+    pub(crate) fn new(rules: Rules) -> Arc<Self> {
+        Arc::new(Self {
+            rules: Mutex::new(Arc::new(rules)),
+            changed: watch::Sender::new(0),
+        })
+    }
+
+    pub(crate) fn now(&self) -> Arc<Rules> {
+        self.rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// From now on `rules` hold, for what is already open too: it is closed, and made anew if still allowed.
+    pub(crate) fn replace(&self, rules: Rules) {
+        *self.rules.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
+        self.changed
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    /// Returns when the rules that hold now are replaced.
+    async fn replaced(mut since: watch::Receiver<u32>) {
+        if since.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// Where the proxy of a session listens.
@@ -653,31 +820,95 @@ impl Drop for Proxy {
     }
 }
 
-pub(crate) fn serve(listener: Listener, gate: Gate) -> Proxy {
+/// The ports the runner holds for one session to be lent, and where its requests for one arrive. The job may connect to
+/// them and not listen on them, so that nothing else can be found there.
+pub(crate) struct Lending {
+    pub spare: Vec<TcpListener>,
+    pub asked: mpsc::UnboundedReceiver<Lend>,
+}
+
+pub(crate) fn serve(listener: Listener, gate: Gate, lending: Option<Lending>) -> Proxy {
     let gate = Arc::new(gate);
     Proxy(tokio::spawn(async move {
-        let mut open = JoinSet::new();
-        loop {
-            while open.try_join_next().is_some() {}
-            // Full: the next one waits to be taken.
-            while open.len() >= MOST {
-                open.join_next().await;
-            }
-            let accepted = match &listener {
-                Listener::Tcp(listener) => listener.accept().await.map(|(stream, _)| {
-                    open.spawn(handle(stream, gate.clone()));
-                }),
-                #[cfg(target_os = "linux")]
-                Listener::Unix(listener) => listener.accept().await.map(|(stream, _)| {
-                    open.spawn(handle(stream, gate.clone()));
-                }),
-            };
-            // Out of files for a moment: the next one may pass.
-            if accepted.is_err() {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
+        if let Some(lending) = lending {
+            tokio::join!(accept(listener, gate.clone()), lend(lending, gate));
+        } else {
+            accept(listener, gate).await;
         }
     }))
+}
+
+/// Gives each allowed port of this computer one of the spare ones, the same every time it is asked again.
+async fn lend(mut lending: Lending, gate: Arc<Gate>) {
+    let mut lent = HashMap::new();
+    let mut open = JoinSet::new();
+    while let Some(Lend { port, at }) = lending.asked.recv().await {
+        if !lent.contains_key(&port)
+            && let Some(spare) = lending.spare.pop()
+            && let Ok(address) = spare.local_addr()
+        {
+            lent.insert(port, address.port());
+            open.spawn(forwarding(spare, port, gate.clone()));
+        }
+        let _ = at.send(lent.get(&port).copied());
+    }
+}
+
+/// Every connection to a lent port is one to `port` of this computer, allowed or not as any other at that moment.
+async fn forwarding(spare: TcpListener, port: u16, gate: Arc<Gate>) {
+    let mut open = JoinSet::new();
+    loop {
+        while open.try_join_next().is_some() {}
+        while open.len() >= MOST {
+            open.join_next().await;
+        }
+        let Ok((mut client, _)) = spare.accept().await else {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        };
+        let gate = gate.clone();
+        open.spawn(async move {
+            let since = gate.rules.changed.subscribe();
+            let mut rest = Vec::new();
+            let Ok((mut service, yes)) =
+                reach(&gate, &mut client, &mut rest, "localhost", port).await
+            else {
+                return;
+            };
+            if service.write_all(&rest).await.is_err() {
+                return;
+            }
+            tokio::select! {
+                _ = tokio::io::copy_bidirectional(&mut client, &mut service) => {}
+                () = closing(yes) => {}
+                () = Allowing::replaced(since) => {}
+            }
+        });
+    }
+}
+
+async fn accept(listener: Listener, gate: Arc<Gate>) {
+    let mut open = JoinSet::new();
+    loop {
+        while open.try_join_next().is_some() {}
+        // Full: the next one waits to be taken.
+        while open.len() >= MOST {
+            open.join_next().await;
+        }
+        let accepted = match &listener {
+            Listener::Tcp(listener) => listener.accept().await.map(|(stream, _)| {
+                open.spawn(handle(stream, gate.clone()));
+            }),
+            #[cfg(target_os = "linux")]
+            Listener::Unix(listener) => listener.accept().await.map(|(stream, _)| {
+                open.spawn(handle(stream, gate.clone()));
+            }),
+        };
+        // Out of files for a moment: the next one may pass.
+        if accepted.is_err() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
 }
 
 pub(super) struct Head {
@@ -812,10 +1043,16 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin + Send>(
         )
         .await;
     }
+    // The helper inside the wall asks before a program of the job connects to a port of this computer.
+    if method == "ASK" {
+        return asked(client, gate, &target, rest).await;
+    }
     if method == "CONNECT" {
         let Some((host, port)) = authority_of(&target, 443) else {
             return refuse(client, "400 Bad Request", "not an address\n").await;
         };
+        // Taken before the rules are read: a change in between ends the connection too.
+        let since = gate.rules.changed.subscribe();
         let (mut service, yes) = match reach(gate, client, &mut rest, &host, port).await {
             Ok(reached) => reached,
             Err((status, why)) => return refuse(client, status, &why).await,
@@ -827,6 +1064,7 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin + Send>(
         tokio::select! {
             copied = tokio::io::copy_bidirectional(client, &mut service) => { copied?; }
             () = closing(yes) => {}
+            () = Allowing::replaced(since) => {}
         }
         return Ok(());
     }
@@ -843,6 +1081,10 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin + Send>(
     let Some((host, port)) = authority_of(authority, 80) else {
         return refuse(client, "400 Bad Request", "not an address\n").await;
     };
+    if host == PORTS {
+        return port_asked(client, gate, path.trim_start_matches('/'), rest).await;
+    }
+    let since = gate.rules.changed.subscribe();
     let (service, yes) = match reach(gate, client, &mut rest, &host, port).await {
         Ok(reached) => reached,
         Err((status, why)) => return refuse(client, status, &why).await,
@@ -854,6 +1096,70 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin + Send>(
     tokio::select! {
         relayed = relay(client, service, head, rest, Scrub::default()) => relayed,
         () = closing(yes) => Ok(()),
+        () = Allowing::replaced(since) => Ok(()),
+    }
+}
+
+/// Answers whether a program of the job may connect to `target`, a port of this computer. Nothing is said or kept of
+/// one where nothing answers: a job tries its own servers so until they are up.
+async fn asked<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut S,
+    gate: &Gate,
+    target: &str,
+    mut rest: Vec<u8>,
+) -> io::Result<()> {
+    let Some((host, port, ip)) = authority_of(target, 0)
+        .and_then(|(host, port)| Some((host.parse::<IpAddr>().ok()?, port, host)))
+        .map(|(ip, port, host)| (host, port, ip))
+    else {
+        return refuse(client, "400 Bad Request", "not an address\n").await;
+    };
+    let there = programs::asked(&[SocketAddr::new(ip, port)]);
+    if programs::answering(&there).await.is_empty() {
+        return refuse(client, "404 Not Found", "nothing answers there\n").await;
+    }
+    match permitted(gate, client, &mut rest, &host, port).await {
+        Ok(_) => refuse(client, "200 OK", "").await,
+        Err((status, why)) => refuse(client, status, &why).await,
+    }
+}
+
+/// A job asks for a port of this computer by name, where the system cannot have it asked about as it connects.
+async fn port_asked<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut S,
+    gate: &Gate,
+    port: &str,
+    mut rest: Vec<u8>,
+) -> io::Result<()> {
+    let Ok(port) = port.parse::<u16>() else {
+        let why = format!("ask for one port: http://{PORTS}/5432\n");
+        return refuse(client, "400 Bad Request", &why).await;
+    };
+    let Some(lend) = &gate.lend else {
+        let why = format!("connect to localhost:{port}: the person is asked as you do\n");
+        return refuse(client, "200 OK", &why).await;
+    };
+    let there = programs::asked(&[SocketAddr::from((Ipv4Addr::LOCALHOST, port))]);
+    if programs::answering(&there).await.is_empty() {
+        let why = format!("nothing of this computer answers on port {port}\n");
+        return refuse(client, "404 Not Found", &why).await;
+    }
+    if let Err((status, why)) = permitted(gate, client, &mut rest, "localhost", port).await {
+        return refuse(client, status, &why).await;
+    }
+    let (at, given) = oneshot::channel();
+    let _ = lend.send(Lend { port, at });
+    match given.await {
+        Ok(Some(at)) => {
+            let why = format!(
+                "Port {port} of this computer is open to this job at 127.0.0.1:{at}: connect there instead of {port}.\n"
+            );
+            refuse(client, "200 OK", &why).await
+        }
+        _ => {
+            let why = "this job was already given as many ports of this computer as it can have\n";
+            refuse(client, "403 Forbidden", why).await
+        }
     }
 }
 
@@ -1263,6 +1569,7 @@ impl Scrub {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::rules::Ours;
     use super::*;
 
     /// A service that answers one request with what it was sent, and lets itself be kept open.
@@ -1293,6 +1600,81 @@ mod tests {
         String::from_utf8(answer).unwrap()
     }
 
+    /// A proxy whose rules the test can replace, with where its jobs connected.
+    async fn narrowable(reach: &[&str]) -> (u16, Arc<Allowing>, Arc<Log>, Proxy) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (asks, _) = Asks::new();
+        let log = Arc::<Log>::default();
+        let allowing = Allowing::new(Rules::read(&strings(reach)).unwrap());
+        let gate = Gate {
+            token: "tok3n".into(),
+            rules: allowing.clone(),
+            asks,
+            log: log.clone(),
+            routes: Vec::new(),
+            lend: None,
+        };
+        (
+            port,
+            allowing,
+            log,
+            serve(Listener::Tcp(listener), gate, None),
+        )
+    }
+
+    fn strings(reach: &[&str]) -> Vec<String> {
+        reach.iter().map(|r| (*r).to_owned()).collect()
+    }
+
+    fn connect(to: &str) -> String {
+        let proof = STANDARD.encode("vera:tok3n");
+        format!("CONNECT {to} HTTP/1.1\r\nproxy-authorization: Basic {proof}\r\n\r\n")
+    }
+
+    /// Opens a tunnel and gives the first line of what the proxy said.
+    async fn opened(proxy: u16, to: &str) -> (TcpStream, String) {
+        let mut stream = TcpStream::connect(("127.0.0.1", proxy)).await.unwrap();
+        stream.write_all(connect(to).as_bytes()).await.unwrap();
+        let mut read = Vec::new();
+        while !read.windows(4).any(|w| w == b"\r\n\r\n") {
+            assert!(stream.read_buf(&mut read).await.unwrap() > 0);
+        }
+        let said = String::from_utf8_lossy(&read);
+        let first = said.lines().next().unwrap().to_owned();
+        (stream, first)
+    }
+
+    #[tokio::test]
+    async fn narrowing_closes_what_is_open_and_refuses_what_is_not_listed() {
+        let service = echo().await;
+        let open = format!("127.0.0.1:{service}");
+        let (port, allowing, log, _proxy) = narrowable(&[&open]).await;
+        let (mut held, said) = opened(port, &open).await;
+        assert!(said.contains(" 200 "), "{said}");
+
+        let rules = Rules::read(&strings(&["example.com"])).unwrap();
+        allowing.replace(rules.beside(&allowing.now()));
+
+        // The connection made before ends, as a command left behind would find it.
+        assert_eq!(held.read(&mut [0; 1]).await.unwrap(), 0);
+        let (_, said) = opened(port, &open).await;
+        assert!(said.contains(" 403 "), "{said}");
+        let told = log.take();
+        let to = told.iter().find(|to| to.port == service).unwrap();
+        assert!(to.refused, "{told:?}");
+        // Said once: the next report is of what happens after.
+        assert!(log.take().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_name_written_with_letters_of_another_alphabet_is_no_address() {
+        let (port, _, log, _proxy) = narrowable(&["*"]).await;
+        let (_, said) = opened(port, "g\u{456}thub.com:443").await;
+        assert!(said.contains(" 400 "), "{said}");
+        assert!(log.take().is_empty());
+    }
+
     /// A proxy of a job, with what it is asked and where it connected.
     async fn proxy(
         reach: &[&str],
@@ -1310,12 +1692,13 @@ mod tests {
         let reach: Vec<_> = reach.iter().map(|r| (*r).to_owned()).collect();
         let gate = Gate {
             token: "tok3n".into(),
-            rules: Rules::read(&reach).unwrap(),
+            rules: Allowing::new(Rules::read(&reach).unwrap()),
             asks: asks.clone(),
             log: log.clone(),
             routes: Vec::new(),
+            lend: None,
         };
-        let proxy = serve(Listener::Tcp(listener), gate);
+        let proxy = serve(Listener::Tcp(listener), gate, None);
         (port, asks, asked, log, proxy)
     }
 
@@ -1333,6 +1716,78 @@ mod tests {
         }
     }
 
+    /// A program of its own listening on a port, as another one the person starts would.
+    async fn another(port: u16) -> tokio::process::Child {
+        let listens = format!(
+            "import socket, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', {port}))\ns.listen()\nprint(flush=True)\ntime.sleep(60)"
+        );
+        let mut child = tokio::process::Command::new("python3")
+            .args(["-c", &listens])
+            .stdout(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let said = child.stdout.as_mut().unwrap().read(&mut [0; 1]).await;
+        assert_eq!(said.unwrap(), 1, "it does not listen");
+        child
+    }
+
+    #[tokio::test]
+    async fn a_yes_is_for_the_program_it_named_and_not_for_who_takes_the_port_after() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let service = listener.local_addr().unwrap().port();
+        let to = format!("localhost:{service}");
+        let (port, asks, mut asked, _, _proxy) = proxy(&["*"]).await;
+        let first = tokio::spawn({
+            let to = to.clone();
+            async move { opened(port, &to).await }
+        });
+        let one = outside(&mut asked).await;
+        let own = std::env::current_exe().unwrap();
+        let named = std::path::Path::new(&one.reaches[1]);
+        assert_eq!(named.file_name(), own.file_name(), "{one:?}");
+        assert!(asks.decide(&one.id, true));
+        assert!(first.await.unwrap().1.contains(" 200 "));
+
+        // The same program answers: nothing is asked again.
+        assert!(opened(port, &to).await.1.contains(" 200 "));
+        assert!(asked.try_recv().is_err());
+
+        drop(listener);
+        // Nothing there: refused at once, and nobody is asked about nothing.
+        assert!(opened(port, &to).await.1.contains(" 502 "));
+        assert!(asked.try_recv().is_err());
+
+        let _taken = another(service).await;
+        let again = tokio::spawn(async move { opened(port, &to).await });
+        let two = outside(&mut asked).await;
+        assert_ne!(two.reaches[1], one.reaches[1], "{two:?}");
+        assert!(asks.decide(&two.id, false));
+        assert!(again.await.unwrap().1.contains(" 403 "));
+    }
+
+    #[tokio::test]
+    async fn a_port_of_the_runners_own_is_closed_to_every_job_with_no_question() {
+        let service = echo().await;
+        let ours = Ours::default();
+        let _held = ours.own(service);
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (asks, mut asked) = Asks::new();
+        let gate = Gate {
+            token: "tok3n".into(),
+            rules: Allowing::new(Rules::read(&strings(&["*"])).unwrap().ours(&ours)),
+            asks,
+            log: Arc::default(),
+            routes: Vec::new(),
+            lend: None,
+        };
+        let _proxy = serve(Listener::Tcp(listener), gate, None);
+        let (_, said) = opened(port, &format!("127.0.0.1:{service}")).await;
+        assert!(said.contains(" 403 "), "{said}");
+        assert!(asked.try_recv().is_err());
+    }
+
     #[tokio::test]
     async fn what_is_near_waits_for_the_person_and_is_counted() {
         let (service, other) = (echo().await, echo().await);
@@ -1341,8 +1796,8 @@ mod tests {
         let first = tokio::spawn(async move { ask(port, &get(service)).await });
         let second = tokio::spawn(async move { ask(port, &get(service)).await });
         let one = outside(&mut asked).await;
-        assert_eq!(one.tool, "network");
-        assert_eq!(one.reaches, [format!("127.0.0.1:{service}")]);
+        assert_eq!(one.tool, "program");
+        assert_eq!(one.reaches[0], format!("localhost:{service}"));
         assert!(!asks.decide("net-of-another", true));
         assert!(asks.decide(&one.id, true));
         for answer in [first.await.unwrap(), second.await.unwrap()] {
@@ -1411,7 +1866,7 @@ mod tests {
         let (asks, host) = (asks.clone(), host.to_owned());
         tokio::spawn(async move {
             let found = at("10.0.0.1");
-            let settled = asks.settle(&host, port, found, std::future::pending());
+            let settled = asks.settle(&host, port, found, &[], std::future::pending());
             let settled = settled.await.ok().flatten();
             settled.map(|(there, _)| there).unwrap_or_default()
         })
@@ -1431,6 +1886,7 @@ mod tests {
                 "near.example.com.",
                 80,
                 at("10.9.9.9"),
+                &[],
                 std::future::pending(),
             )
             .await;
@@ -1547,7 +2003,7 @@ mod tests {
     async fn one_destination_is_asked_about_a_few_times_a_turn_and_asks_in_all_too() {
         let (asks, mut asked) = Asks::new();
         let dropped = async |port: u16| {
-            let settled = asks.settle("near", port, at("10.0.0.1"), std::future::ready(()));
+            let settled = asks.settle("near", port, at("10.0.0.1"), &[], std::future::ready(()));
             assert!(!matches!(settled.await, Ok(Some(_))));
         };
         for _ in 0..100 {
@@ -1643,12 +2099,13 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let gate = Gate {
             token: "tok3n".into(),
-            rules: Rules::default(),
+            rules: Allowing::new(Rules::default()),
             asks: Asks::new().0,
             log: Arc::default(),
             routes,
+            lend: None,
         };
-        let _proxy = serve(Listener::Tcp(listener), gate);
+        let _proxy = serve(Listener::Tcp(listener), gate, None);
         let request = |path: &str| {
             format!(
                 "POST {path} HTTP/1.1\r\nhost: x\r\nauthorization: Bearer tok3n\r\nx-mine: tok3n\r\n\r\n"
@@ -1714,12 +2171,13 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let gate = Gate {
             token: "tok3n".into(),
-            rules: Rules::default(),
+            rules: Allowing::new(Rules::default()),
             asks: Asks::new().0,
             log: Arc::default(),
             routes: Vec::new(),
+            lend: None,
         };
-        let _proxy = serve(Listener::Tcp(listener), gate);
+        let _proxy = serve(Listener::Tcp(listener), gate, None);
         let mut idle = Vec::new();
         for _ in 0..MOST {
             idle.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());

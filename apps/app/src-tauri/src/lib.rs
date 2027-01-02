@@ -156,6 +156,8 @@ pub fn run() {
             files::drag_file,
             agents::create_agent,
             agents::change_look,
+            agents::change_reach,
+            agents::reach_address,
             #[cfg(desktop)]
             here::computer_here,
             #[cfg(desktop)]

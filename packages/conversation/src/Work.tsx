@@ -1,10 +1,11 @@
-import type { Work } from "@vera/client";
+import type { Traffic, Work } from "@vera/client";
 import { memo, type ReactNode } from "react";
 import { Attached } from "./Attached";
 import { type Helper, Helpers } from "./Helpers";
 import { ModeLine } from "./Mode";
 import { ChangedLine, NoticeLine, RunsLater, StopLine, TurnLine, Unknown } from "./Notes";
 import { OfferLine } from "./Offer";
+import { Reached } from "./Reached";
 import { Request } from "./Request";
 import { type Step, Steps } from "./Steps";
 import look from "./Work.module.css";
@@ -66,6 +67,9 @@ function draw(items: readonly Work[]): ReactNode[] {
 	let limited = false;
 	let steps: Step[] = [];
 	let helpers: Helper[] = [];
+	// Where it connected is said by the computer now and again while it works: one line for all of it, after the rest.
+	const reached: Traffic[] = [];
+	let firstReached: number | undefined;
 	const flush = () => {
 		const [first] = steps;
 		if (first) drawn.push(<Steps key={first.n} steps={steps} />);
@@ -78,6 +82,11 @@ function draw(items: readonly Work[]): ReactNode[] {
 		// A question is its card: the step that asks it says the same twice, unless it failed. What was decided is in
 		// its own list, one tap away from the mode.
 		if ((work.did === "step" && work.tool === "ask" && work.result?.ok !== false) || work.did === "judged") continue;
+		if (work.did === "notice" && work.notice.notice === "connected") {
+			firstReached ??= work.n;
+			reached.push(...work.notice.to);
+			continue;
+		}
 		if (work.did === "step") {
 			if (helpers.length) flush();
 			tools.set(work.step, work.tool);
@@ -95,6 +104,7 @@ function draw(items: readonly Work[]): ReactNode[] {
 		}
 	}
 	flush();
+	if (firstReached !== undefined) drawn.push(<Reached key={firstReached} to={reached} />);
 	return drawn;
 }
 

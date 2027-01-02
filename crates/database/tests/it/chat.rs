@@ -859,3 +859,38 @@ async fn a_job_goes_on_by_itself_only_a_few_times_and_is_its_persons_to_stop() {
     assert!(ends);
     t.end().await;
 }
+
+#[tokio::test]
+async fn an_agent_is_narrowed_by_who_may_make_it_and_its_computer_is_told() {
+    let t = Fresh::new().await;
+    let s = story(&t.db).await;
+    let runner = computer(&t, &s).await;
+    let job = Working::new(&t, &s, runner).await;
+    let told = async || {
+        let holds = t.db.held(runner, Some(job.id)).await.unwrap();
+        holds.into_iter().next().unwrap().reach
+    };
+    assert_eq!(told().await, None);
+    let written = ["https://Example.com/page".to_owned()];
+    // A member of the team that has the agent does not say where it connects, nor does a stranger.
+    for who in [s.sara, s.giulia] {
+        assert!(!t.db.set_reach(who, s.mattia, Some(&written)).await.unwrap());
+    }
+    assert!(
+        t.db.set_reach(s.luca, s.mattia, Some(&written))
+            .await
+            .unwrap()
+    );
+    assert_eq!(told().await, Some(vec!["example.com".to_owned()]));
+    let listed = t.db.agents(s.sara).await.unwrap();
+    let mattia = listed.iter().find(|a| a.id == s.mattia).unwrap();
+    assert_eq!(mattia.reach, Some(vec!["example.com".to_owned()]));
+    let internet = ["*".to_owned()];
+    assert_eq!(
+        why(t.db.set_reach(s.luca, s.mattia, Some(&internet)).await),
+        Refusal::NotAllowed
+    );
+    assert!(t.db.set_reach(s.luca, s.mattia, None).await.unwrap());
+    assert_eq!(told().await, None);
+    t.end().await;
+}

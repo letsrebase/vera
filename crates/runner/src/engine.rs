@@ -826,6 +826,32 @@ impl Engine {
         Ok(())
     }
 
+    /// What the jobs of a conversation may reach changed: it holds at once for the process that is there, for all it
+    /// has open too. Words from now on start one that is told so, as for any other job.
+    pub async fn narrow(
+        &self,
+        person: AccountId,
+        conversation: ConversationId,
+        reach: &[String],
+    ) -> Result<(), Error> {
+        let Some(found) = self.find(person, conversation)? else {
+            return Ok(());
+        };
+        let live = found.live.lock().await;
+        if let Some(open) = live.as_ref() {
+            // Nothing of it waits for an answer any more.
+            for id in open.place.narrow(reach)? {
+                let engine = self.clone();
+                tokio::spawn(async move {
+                    engine
+                        .send(person, conversation, Event::Withdrawn(id))
+                        .await
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the words of this id are still the engine's to bring to the agent: not once what omp saved holds them,
     /// nor once they were given up.
     pub fn holds_words(

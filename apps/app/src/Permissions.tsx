@@ -1,7 +1,8 @@
-import { type Permissions as Defaults, permissions, setPermissions } from "@vera/client";
+import { type Agent, type Permissions as Defaults, permissions, type Space, setPermissions } from "@vera/client";
 import { ChoiceCards, Skeleton, useWaiting, useWords, words } from "@vera/ui";
 import { useCallback, useEffect, useState } from "react";
 import look from "./Permissions.module.css";
+import { Reach } from "./Reach";
 import { Rules } from "./Rules";
 
 const all = words({
@@ -40,7 +41,7 @@ const all = words({
 });
 
 /** What new conversations take. */
-export function Permissions() {
+export function Permissions({ agents, spaces }: { agents: readonly Agent[]; spaces: readonly Space[] }) {
 	const say = useWords(all);
 	const [defaults, setDefaults] = useState<Defaults>();
 	const [problem, setProblem] = useState<"unread" | "failed">();
@@ -88,6 +89,7 @@ export function Permissions() {
 			{defaults.mode === "yolo" && <p>{say.shared}</p>}
 			{defaults.mode !== "ask" && <p>{say[`${defaults.mode}Risk`]}</p>}
 			<p role="status">{problem ? say[problem] : ""}</p>
+			<Reach agents={agents} spaces={spaces} />
 			<Rules />
 		</section>
 	);

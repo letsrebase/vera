@@ -285,7 +285,7 @@ export function Settings({
 				) : shown === "ways" ? (
 					<Ways me={me} />
 				) : shown === "permissions" ? (
-					<Permissions />
+					<Permissions agents={agents} spaces={list.spaces} />
 				) : (
 					<pre className={look.notices} lang="en">
 						{notices}

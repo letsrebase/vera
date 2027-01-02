@@ -43,7 +43,8 @@ fn answering(listener: TcpListener, pages: Pages) -> Arc<Mutex<Vec<String>>> {
             let (pages, seen) = (pages.clone(), seen.clone());
             tokio::spawn(async move {
                 let mut read = Vec::new();
-                while !read.windows(4).any(|w| w == b"\r\n\r\n") {
+                // The whole request, body too: one answered and closed before it is through was never sent.
+                while !whole(&read) {
                     if stream.read_buf(&mut read).await.unwrap_or(0) == 0 {
                         return;
                     }
@@ -63,6 +64,19 @@ fn answering(listener: TcpListener, pages: Pages) -> Arc<Mutex<Vec<String>>> {
         }
     });
     asked
+}
+
+/// Whether a request is there with as much of a body as it says it has.
+fn whole(request: &[u8]) -> bool {
+    let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+    let body = head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok())
+        .unwrap_or(0);
+    request.len() >= end + 4 + body
 }
 
 fn behind() -> Pages {
@@ -1288,7 +1302,10 @@ async fn what_is_near_is_asked_by_commands_and_tools_alike() {
             else {
                 unreachable!()
             };
-            assert_eq!(outside.reaches, [format!("0.0.0.0:{port}")]);
+            // A port of this computer: the question names it and the program that answers there.
+            assert_eq!(outside.tool, "program");
+            assert_eq!(outside.reaches[0], format!("localhost:{port}"));
+            assert_eq!(outside.reaches.len(), 2, "{outside:?}");
             engine
                 .decide(person, conversation, &outside.id, allow)
                 .await
@@ -1362,7 +1379,8 @@ async fn yolo_opens_what_is_near_but_for_mail() {
     };
     let calls = [
         curl(format!("http://0.0.0.0:{port}/x")),
-        curl("http://0.0.0.0:25/x".into()),
+        // A mail server of the network: nothing has to answer there for the person to be asked.
+        curl("http://10.255.255.1:25/x".into()),
     ];
     engine
         .say(person, conversation, &job, &script(&calls))
@@ -1374,7 +1392,7 @@ async fn yolo_opens_what_is_near_but_for_mail() {
     else {
         unreachable!()
     };
-    assert_eq!(mail.reaches, ["0.0.0.0:25"]);
+    assert_eq!(mail.reaches, ["10.255.255.1:25"]);
     engine
         .decide(person, conversation, &mail.id, Decision::Deny)
         .await
@@ -1382,7 +1400,7 @@ async fn yolo_opens_what_is_near_but_for_mail() {
     heard.settled(conversation).await;
     assert!(answers_of(&world).contains("SERVED"));
     let opened = heard.of(conversation).into_iter().any(
-        |event| matches!(event, vera_runner::Event::Judged(j) if j.tool == "network" && !j.asked),
+        |event| matches!(event, vera_runner::Event::Judged(j) if j.tool == "program" && !j.asked),
     );
     assert!(opened, "what was opened is not said");
     engine.shutdown().await;
@@ -1535,7 +1553,17 @@ for git in /usr/bin/git /opt/homebrew/bin/git "$(found git)"; do
   try git "$git" ls-remote https://github.com/git/git.git HEAD
 done
 try cargo "$(found cargo)" search serde --limit 1
-# On macOS a Go program asks the system about certificates, which a job cannot: see the crate's table.
+# gh built with Go 1.27 or later reads the roots the runner writes; a refusal of the made-up token means the
+# certificate of the site was checked. One built with an older Go asks the system on macOS, which a job cannot.
+gh=$(found gh)
+if [ -x "$gh" ] && { [ "$(uname)" != Darwin ] || grep -aqE 'go1\.(2[7-9]|[3-9][0-9])' "$gh"; }; then
+  said=$(GH_TOKEN=made-up GH_CONFIG_DIR="${TMPDIR:-/tmp}/gh" "$gh" api repos/cli/cli/issues 2>&1)
+  case $said in
+    *"HTTP 401"*) echo "gh $gh ok" ;;
+    *) echo "gh $gh failed: $(printf %s "$said" | tail -n 3 | tr '\n' ' ')" ;;
+  esac
+fi
+# On macOS Go itself asks the system unless its toolchain is 1.27 or later: see the crate's table.
 [ "$(uname)" = Darwin ] || GOTOOLCHAIN=local GOFLAGS=-mod=mod try go "$(found go)" list -m golang.org/x/text@latest
 "#;
 
@@ -1815,7 +1843,9 @@ async fn no_job_reaches_veras_own_server_and_services() {
         }
         assert_eq!(said.lines().count(), hosts.len() * 6 + 4, "{case}:\n{said}");
         // A card for another port as before: 0.0.0.0 is not how `localhost:*` writes this computer.
-        let asked = cards.iter().any(|card| card == &format!("0.0.0.0:{dev}"));
+        let asked = cards
+            .iter()
+            .any(|card| card.starts_with(&format!("localhost:{dev} ")));
         assert_eq!(asked, mode == vera_runner::Mode::Auto, "{case}: {cards:?}");
         // omp's own tool shows no more of a refusal than its status: what is closed is told to the agent at the start.
         let read = answers_of(&world);
@@ -1832,5 +1862,275 @@ async fn no_job_reaches_veras_own_server_and_services() {
         let asked = world.model.asked();
         assert!(asked.last().unwrap().to_string().contains(&told), "{case}");
     }
+    engine.shutdown().await;
+}
+
+/// Two pages read and a file sent are three places on record with their sizes; narrowed to one of them, a job reaches
+/// that one alone, whatever it writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_says_where_it_went_and_a_narrowed_one_goes_nowhere_else() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let person = world.person();
+    let (engine, mut heard) = world.engine(LONG).await;
+    if !World::walled(&engine) {
+        return;
+    }
+    let mut ports = Vec::new();
+    let mut asked = Vec::new();
+    for _ in 0..3 {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        ports.push(listener.local_addr().unwrap().port());
+        asked.push(answering(listener, behind()));
+    }
+    let [first, second, third] = ports[..] else {
+        unreachable!()
+    };
+    put(&world.folder.join("sent.txt"), &"x".repeat(5000));
+    // Asked through the job's proxy, as an address of the internet is: a local one stands in for it here.
+    let curl = |rest: String| format!("curl -s --noproxy '' --max-time 20 {rest}; echo");
+    let commands = [
+        curl(format!("http://127.0.0.1:{first}/")),
+        curl(format!("http://127.0.0.1:{second}/")),
+        curl(format!("--data-binary @sent.txt http://127.0.0.1:{third}/")),
+    ];
+    let calls: Vec<_> = commands
+        .iter()
+        .map(|command| ("bash", json!({ "command": command })))
+        .collect();
+    let open = Job {
+        reach: ports
+            .iter()
+            .map(|port| format!("127.0.0.1:{port}"))
+            .collect(),
+        ..world.job(Approval::Never, &["bash"])
+    };
+    let conversation = ConversationId::new();
+    engine
+        .say(person, conversation, &open, &script(&calls))
+        .await
+        .unwrap();
+    let Event::Connected(to) = heard
+        .until(conversation, "where it went", |e| {
+            matches!(e, Event::Connected(_))
+        })
+        .await
+    else {
+        unreachable!()
+    };
+    heard.settled(conversation).await;
+    assert_eq!(to.len(), 3, "{to:?}");
+    let of = |port: u16| to.iter().find(|one| one.port == port).unwrap();
+    assert!(of(first).received > 0 && of(second).received > 0, "{to:?}");
+    assert!(of(third).sent > 5000, "{to:?}");
+    assert!(to.iter().all(|one| !one.refused), "{to:?}");
+
+    let narrowed = Job {
+        reach: vec![format!("127.0.0.1:{first}")],
+        ..open
+    };
+    let before: Vec<usize> = asked.iter().map(|a| a.lock().unwrap().len()).collect();
+    // The other places, by the names this computer has for itself, and by a redirect of the one it may reach.
+    let tries = [
+        curl(format!("http://127.0.0.1:{first}/")),
+        curl(format!("http://127.0.0.1:{second}/")),
+        curl(format!("http://localhost:{second}/")),
+        curl(format!("'http://[::ffff:127.0.0.1]:{second}/'")),
+        curl(format!("http://2130706433:{third}/")),
+    ];
+    let calls: Vec<_> = tries
+        .iter()
+        .map(|command| ("bash", json!({ "command": command })))
+        .collect();
+    engine
+        .say(person, conversation, &narrowed, &script(&calls))
+        .await
+        .unwrap();
+    let Event::Connected(to) = heard
+        .until(conversation, "where it was refused", |e| {
+            matches!(e, Event::Connected(_))
+        })
+        .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(heard.settled(conversation).await.ending, Ending::Done);
+    let reached: Vec<usize> = asked.iter().map(|a| a.lock().unwrap().len()).collect();
+    assert_eq!(reached, [before[0] + 1, before[1], before[2]], "{to:?}");
+    assert!(to.iter().filter(|one| one.refused).count() >= 3, "{to:?}");
+    // Nothing was asked of anybody.
+    assert!(
+        !heard
+            .of(conversation)
+            .iter()
+            .any(|e| matches!(e, Event::Outside(_)))
+    );
+    engine.shutdown().await;
+}
+
+/// An invented database of the person: a program of its own on a port, outside any wall. It answers each connection
+/// with its one row, and says on which port it listens.
+async fn database() -> (Child, u16) {
+    let serves = "import socket\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.sendall(b'INVOICE-7 Studio Nord\\n')\n    c.close()";
+    let mut child = Command::new("python3")
+        .args(["-c", serves])
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut said = Vec::new();
+    let out = child.stdout.as_mut().unwrap();
+    while !said.ends_with(b"\n") {
+        assert!(out.read_buf(&mut said).await.unwrap() > 0, "no database");
+    }
+    let port = String::from_utf8(said).unwrap().trim().parse().unwrap();
+    (child, port)
+}
+
+/// A program that reads the database as a driver of one does: it connects by itself, asking no proxy.
+fn reads(port: &str) -> String {
+    format!(
+        "python3 -c 'import socket; s = socket.create_connection((\"localhost\", int(\"'{port}'\")), 60); print(s.makefile().read())'"
+    )
+}
+
+/// A server of the job's own on a port of its own, and a request to it. On macOS one of the ports kept for its
+/// servers.
+fn serves_itself(port: &str) -> String {
+    format!(
+        "P={port}; python3 -c 'import http.server, sys, threading, urllib.request\nclass Own(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200); self.end_headers(); self.wfile.write(b\"OWN-ANSWER\")\ns = http.server.HTTPServer((\"127.0.0.1\", int(sys.argv[1])), Own)\nthreading.Thread(target=s.serve_forever, daemon=True).start()\nprint(urllib.request.urlopen(\"http://127.0.0.1:%d/\" % s.server_port, timeout=20).read().decode())' \"$P\""
+    )
+}
+
+/// A job that reaches a port where a program of the person answers has them asked about that program, once: a yes
+/// opens it, a no does not, and the servers the job starts itself go on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_of_the_person_is_asked_about_before_a_job_reaches_it() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let person = world.person();
+    let (engine, mut heard) = world.engine(LONG).await;
+    if !World::walled(&engine) {
+        return;
+    }
+    let (_database, port) = database().await;
+    // On macOS a program that connects by itself cannot be stopped to be asked about: the job asks for the port, and
+    // is given another that leads there.
+    let connects = if cfg!(target_os = "macos") {
+        format!(
+            "{} 2>&1 | tail -1; said=$(curl -s -m 60 http://port.vera.invalid/{port}); echo \"$said\"; at=$(echo \"$said\" | sed -n 's/.*127\\.0\\.0\\.1:\\([0-9]*\\).*/\\1/p'); {}",
+            reads(&port.to_string()),
+            reads("\"${at:-1}\""),
+        )
+    } else {
+        reads(&port.to_string())
+    };
+    let own = if cfg!(target_os = "macos") {
+        serves_itself("${VERA_PORTS%%,*}")
+    } else {
+        serves_itself("0")
+    };
+    let job = Job {
+        reach: vec![vera_runner::INTERNET.to_owned()],
+        ..world.job(Approval::Never, &["bash"])
+    };
+    for allow in [Decision::Allow, Decision::Deny] {
+        let conversation = ConversationId::new();
+        let calls = [
+            ("bash", json!({ "command": connects })),
+            ("bash", json!({ "command": own })),
+        ];
+        engine
+            .say(person, conversation, &job, &script(&calls))
+            .await
+            .unwrap();
+        let Event::Outside(outside) = heard
+            .until(conversation, "the ask", |e| matches!(e, Event::Outside(_)))
+            .await
+        else {
+            unreachable!()
+        };
+        assert_eq!(outside.tool, "program", "{outside:?}");
+        assert_eq!(outside.reaches[0], format!("localhost:{port}"));
+        assert!(
+            outside.reaches[1].to_lowercase().contains("python"),
+            "{outside:?}"
+        );
+        engine
+            .decide(person, conversation, &outside.id, allow)
+            .await
+            .unwrap();
+        assert_eq!(heard.settled(conversation).await.ending, Ending::Done);
+        let said = answers(world.model.asked().last().unwrap()).join("\n");
+        assert_eq!(
+            said.contains("INVOICE-7"),
+            allow == Decision::Allow,
+            "{said}"
+        );
+        assert!(said.contains("OWN-ANSWER"), "{said}");
+        // One card for the job, whatever it tried.
+        let cards = heard.of(conversation);
+        let cards = cards.iter().filter(|e| matches!(e, Event::Outside(_)));
+        assert_eq!(cards.count(), 1, "asked more than once");
+    }
+
+    // On Linux the job's network is its own: after a yes its server on the same number is still its own, and the
+    // person's answers there again once it is gone.
+    if cfg!(target_os = "linux") {
+        let conversation = ConversationId::new();
+        let calls = [
+            ("bash", json!({ "command": reads(&port.to_string()) })),
+            (
+                "bash",
+                json!({ "command": serves_itself(&port.to_string()) }),
+            ),
+            ("bash", json!({ "command": reads(&port.to_string()) })),
+        ];
+        engine
+            .say(person, conversation, &job, &script(&calls))
+            .await
+            .unwrap();
+        let Event::Outside(outside) = heard
+            .until(conversation, "the ask", |e| matches!(e, Event::Outside(_)))
+            .await
+        else {
+            unreachable!()
+        };
+        engine
+            .decide(person, conversation, &outside.id, Decision::Allow)
+            .await
+            .unwrap();
+        assert_eq!(heard.settled(conversation).await.ending, Ending::Done);
+        let said = answers(world.model.asked().last().unwrap());
+        assert!(said[0].contains("INVOICE-7"), "{said:?}");
+        assert!(said[1].contains("OWN-ANSWER"), "{said:?}");
+        assert!(said[2].contains("INVOICE-7"), "{said:?}");
+    }
+
+    // Narrowed, a job is refused and nobody is asked.
+    let conversation = ConversationId::new();
+    let narrowed = Job {
+        reach: vec!["example.com".to_owned()],
+        ..job
+    };
+    engine
+        .say(
+            person,
+            conversation,
+            &narrowed,
+            &script(&[("bash", json!({ "command": connects }))]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(heard.settled(conversation).await.ending, Ending::Done);
+    assert!(!answers_of(&world).contains("INVOICE-7"));
+    assert!(
+        !heard
+            .of(conversation)
+            .iter()
+            .any(|e| matches!(e, Event::Outside(_)))
+    );
     engine.shutdown().await;
 }

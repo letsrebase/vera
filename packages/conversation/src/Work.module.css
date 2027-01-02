@@ -143,6 +143,31 @@
 	font: var(--text-code);
 	overflow-wrap: anywhere;
 }
+.reached {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+}
+.reached ul {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+	list-style: none;
+	padding: 0 var(--space-2) 0 var(--space-8);
+	font: var(--text-small);
+}
+/* A name is shown whole, however long: cut at its end, one could pass for another. */
+.reached li {
+	display: grid;
+	overflow-wrap: anywhere;
+}
+.reached small {
+	font: var(--text-caption);
+	color: var(--muted);
+}
+.reached small.bad {
+	color: var(--danger);
+}
 .changed {
 	display: flex;
 }

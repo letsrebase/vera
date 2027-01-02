@@ -2,6 +2,8 @@
 //! in them but what is allowed. `vera-runner inside` finishes it from within: the one way to the proxy, and the calls
 //! of the kernel a namespace does not hold.
 
+mod connects;
+
 use super::{Allowed, Network, proxy};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 #[cfg(target_arch = "x86_64")]
@@ -16,10 +18,12 @@ use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     os::unix::{fs::MetadataExt, process::ExitStatusExt},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use tokio::{
     io::{AsyncWriteExt, copy_bidirectional},
     net::{TcpListener, TcpStream, UnixStream},
+    task::JoinHandle,
 };
 
 /// The socket of the proxy, as the wall shows it.
@@ -238,14 +242,17 @@ pub async fn inside(
     listen((Ipv4Addr::LOCALHOST, proxy).into(), None).await?;
     let token = std::env::var(TOKEN).unwrap_or_default();
     let proof = STANDARD.encode(format!("vera:{token}"));
+    let opened = Arc::new(connects::Opened::default());
     for port in forward {
         let ask = format!(
             "CONNECT localhost:{port} HTTP/1.1\r\nproxy-authorization: Basic {proof}\r\n\r\n"
         );
         // A port below 1024 cannot be taken without rights the job has not: that one is reached through the proxy only,
         // as on a computer without the sixth version.
-        let _ = listen((Ipv4Addr::LOCALHOST, *port).into(), Some(ask.clone())).await;
-        let _ = listen((Ipv6Addr::LOCALHOST, *port).into(), Some(ask)).await;
+        opened
+            .at((Ipv4Addr::LOCALHOST, *port).into(), ask.clone())
+            .await;
+        opened.at((Ipv6Addr::LOCALHOST, *port).into(), ask).await;
     }
     // Processes of this job alone: the kernel counts them in the namespace of the user the wall made.
     let most = rustix::process::Rlimit {
@@ -256,24 +263,29 @@ pub async fn inside(
     apply_filter_all_threads(&closed()?).map_err(io::Error::other)?;
     #[cfg(target_arch = "x86_64")]
     apply_filter_all_threads(&NATIVE).map_err(io::Error::other)?;
-    let status = tokio::process::Command::new(program)
-        .args(arguments)
-        .status()
-        .await?;
+    let mut command = std::process::Command::new(program);
+    command.args(arguments);
+    let (mut child, told) = connects::spawn(command)?;
+    if let Some(told) = told {
+        connects::watch(told, opened, proof);
+    }
+    let status = tokio::task::spawn_blocking(move || child.wait())
+        .await
+        .map_err(io::Error::other)??;
     Ok(status
         .code()
         .unwrap_or_else(|| 128 + status.signal().unwrap_or_default()))
 }
 
-/// Passes every connection to `address` on to the proxy, after `ask` when one has to be asked for.
-async fn listen(address: SocketAddr, ask: Option<String>) -> io::Result<()> {
+/// Passes every connection to `address` on to the proxy, after `ask` when one has to be asked for, until the task it
+/// gives is ended.
+async fn listen(address: SocketAddr, ask: Option<String>) -> io::Result<JoinHandle<()>> {
     let listener = TcpListener::bind(address).await?;
-    tokio::spawn(async move {
+    Ok(tokio::spawn(async move {
         while let Ok((client, _)) = listener.accept().await {
             tokio::spawn(pass(client, ask.clone()));
         }
-    });
-    Ok(())
+    }))
 }
 
 async fn pass(mut client: TcpStream, ask: Option<String>) -> io::Result<()> {

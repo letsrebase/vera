@@ -54,3 +54,37 @@
 	font: var(--text-small);
 	color: var(--muted);
 }
+/* Where an agent connects: who and the choice on a line, the addresses under them. */
+.rules li.reach {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	padding-right: var(--space-3);
+}
+.reach p:empty {
+	display: none;
+}
+.who {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.who > span:not([data-state]) {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.addresses {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+}
+.rules .addresses li {
+	justify-content: space-between;
+	background: none;
+	padding: 0;
+}
+.addresses code {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}

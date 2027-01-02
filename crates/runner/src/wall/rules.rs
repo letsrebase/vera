@@ -5,7 +5,8 @@
 //! The internet is every address of the public network that is not this computer's or of a network it is on, on every
 //! port but those of mail. With `*`, what is beyond that is asked of the person; without it, it is refused. A name
 //! reaches only addresses of the internet: who answers for it may send it anywhere. This computer and private networks
-//! are reached unasked only when an entry says `localhost` or the address itself.
+//! are reached unasked only when an entry says `localhost` or the address itself. With `*`, a port of this computer is
+//! asked as the program that answers there, and a yes opens that one.
 //!
 //! Vera's own server and services on this computer are reached by no job, whatever the entries or the person say, see
 //! [`Ours`].
@@ -32,6 +33,9 @@ pub(crate) enum Verdict {
     /// The person is asked, and a yes opens these.
     Ask(Vec<SocketAddr>),
     Closed,
+    /// A port of this computer: the person is asked when a program of theirs answers there, and a yes opens it. Where
+    /// it leads, all of this computer.
+    Program(Vec<SocketAddr>),
     /// Vera itself: nobody is asked, see [`Ours`].
     Vera,
 }
@@ -111,11 +115,37 @@ struct Kept {
     server: Option<(String, u16)>,
     /// Ports of this computer that services of Vera listen on, as the install told the runner.
     beside: Vec<u16>,
+    /// Ports the runner itself listens on for its jobs: a job opening one of another's would go through what its
+    /// person allowed that one.
+    own: Vec<u16>,
+}
+
+/// A port of the runner's own while something listens there for a job.
+#[derive(Debug)]
+pub(crate) struct Own(Ours, u16);
+
+impl Drop for Own {
+    fn drop(&mut self) {
+        let mut kept = self.0.kept();
+        if let Some(at) = kept.own.iter().position(|port| *port == self.1) {
+            kept.own.swap_remove(at);
+        }
+    }
 }
 
 impl Ours {
+    fn kept(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Closes `port` to every job until what it gives is dropped.
+    pub(crate) fn own(&self, port: u16) -> Own {
+        self.kept().own.push(port);
+        Own(self.clone(), port)
+    }
+
     pub(crate) fn set(&self, server: &str, beside: &[u16]) {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut kept = self.kept();
         kept.server = reqwest::Url::parse(server).ok().and_then(|url| {
             let host = url.host_str()?.trim_matches(['[', ']']).to_owned();
             Some((host, url.port_or_known_default()?))
@@ -126,7 +156,7 @@ impl Ours {
     /// The ports of Vera on this computer: those beside the server, and the server's own when its name leads here.
     async fn ports(&self, seen: &Seen) -> Vec<u16> {
         let (server, mut ports) = {
-            let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let kept = self.kept();
             (kept.server.clone(), kept.beside.clone())
         };
         if let Some((host, port)) = server
@@ -144,7 +174,8 @@ impl Ours {
     /// Whether any of `found` is a service of Vera on this computer.
     async fn holds(&self, found: &[SocketAddr], port: u16, seen: &Seen) -> bool {
         // The server's name is looked up only for what leads here: nothing of the internet waits for it.
-        found.iter().any(|a| mine(a.ip(), seen)) && self.ports(seen).await.contains(&port)
+        found.iter().any(|a| mine(a.ip(), seen))
+            && (self.kept().own.contains(&port) || self.ports(seen).await.contains(&port))
     }
 }
 
@@ -181,6 +212,11 @@ impl Rules {
     pub(crate) fn ours(mut self, ours: &Ours) -> Self {
         self.2 = ours.clone();
         self
+    }
+
+    /// These entries, knowing of this computer and of Vera what `others` knew.
+    pub(crate) fn beside(self, others: &Self) -> Self {
+        self.seen(&others.1).ours(&others.2)
     }
 
     /// The ports of this computer no job reaches, see [`Ours`].
@@ -230,6 +266,9 @@ impl Rules {
                 if self.2.holds(&found, port, &self.1).await =>
             {
                 Verdict::Vera
+            }
+            Verdict::Ask(found) if found.iter().all(|a| mine(a.ip(), &self.1)) => {
+                Verdict::Program(found)
             }
             verdict => verdict,
         }
@@ -521,7 +560,10 @@ mod tests {
     }
 
     async fn asked(rules: &Rules, host: &str, port: u16) -> bool {
-        matches!(rules.check(host, port).await, Verdict::Ask(_))
+        matches!(
+            rules.check(host, port).await,
+            Verdict::Ask(_) | Verdict::Program(_)
+        )
     }
 
     #[tokio::test]
@@ -643,7 +685,7 @@ mod tests {
                 let got = open.check(host, port).await;
                 // A name this computer does not know is nowhere.
                 assert!(
-                    matches!(got, Verdict::Ask(_))
+                    matches!(got, Verdict::Ask(_) | Verdict::Program(_))
                         || (got == Verdict::Closed && host.contains("localdomain")),
                     "{host}:{port}: {got:?}"
                 );

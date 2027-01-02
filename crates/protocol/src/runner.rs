@@ -100,6 +100,12 @@ pub enum ToRunner {
         lease: i64,
         folder: Option<String>,
     },
+    /// The addresses the agent of a conversation is narrowed to changed: they hold from now on, as in `Hold`.
+    Reach {
+        conversation: ConversationId,
+        lease: i64,
+        reach: Option<Vec<String>>,
+    },
     /// Every conversation this computer has, at the start of each connection. Any other the runner knows is not its
     /// own any more.
     Welcome {
@@ -198,6 +204,9 @@ pub struct Hold {
     /// its usual folder then.
     #[serde(default)]
     pub folder: Option<String>,
+    /// The only addresses its agent's jobs connect to. Nothing for anywhere on the internet.
+    #[serde(default)]
+    pub reach: Option<Vec<String>>,
     /// Others of the space see the conversation and may write in it: in [`crate::Mode::Ask`] every change asks the
     /// person first.
     pub shared: bool,

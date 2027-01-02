@@ -70,6 +70,7 @@ export type { Same } from "./generated/Same";
 export type { SharedFolder } from "./generated/SharedFolder";
 export type { StepResult } from "./generated/StepResult";
 export type { Team } from "./generated/Team";
+export type { Traffic } from "./generated/Traffic";
 export type { Usage } from "./generated/Usage";
 export type { Where } from "./generated/Where";
 export type { Without } from "./generated/Without";
@@ -78,6 +79,10 @@ export type { WorkState } from "./generated/WorkState";
 
 /** Makes an agent of the person's own: it is in the team as soon as the server has it. */
 export const createAgent = (name: string, look: Look) => invoke<AgentId>("create_agent", { name, look });
+/** `null` for anywhere on the internet. */
+export const changeReach = (agent: AgentId, reach: string[] | null) => invoke<void>("change_reach", { agent, reach });
+/** What was written as an address of such a list, or `null` when it is none. */
+export const reachAddress = (written: string) => invoke<string | null>("reach_address", { written });
 /** Changes how an agent looks: a character, one or two characters, or a small picture. */
 export const changeLook = (agent: AgentId, look: Look) => invoke<void>("change_look", { agent, look });
 

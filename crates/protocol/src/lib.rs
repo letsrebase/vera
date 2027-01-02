@@ -698,6 +698,12 @@ pub enum Joining {
     Running,
 }
 
+/// Where the jobs of an agent connect from now on: only these addresses, or anywhere on the internet when nothing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewReach {
+    pub reach: Option<Vec<String>>,
+}
+
 /// How an agent looks from now on.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewLook {

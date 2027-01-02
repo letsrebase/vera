@@ -395,6 +395,21 @@ impl Link {
             } if computer == mine => self.permit(Some(conversation)).await,
             Note::Models { account } if account == self.runner.account => self.keep_jobs().await,
             Note::Rules { computer } if computer == mine => self.rules().await,
+            // Which agent is not said: every conversation is told what its own is narrowed to, and keeps it when
+            // nothing changed.
+            Note::Agent { account, space }
+                if account == self.runner.account || !space.0.is_nil() =>
+            {
+                for hold in turn!(self, self.db.held(self.runner, None))? {
+                    let news = ToRunner::Reach {
+                        conversation: hold.conversation,
+                        lease: hold.lease,
+                        reach: hold.reach,
+                    };
+                    self.send(&news).await?;
+                }
+                Ok(())
+            }
             Note::Folder {
                 computer,
                 conversation,

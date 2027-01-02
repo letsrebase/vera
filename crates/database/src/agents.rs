@@ -8,7 +8,7 @@ use crate::{
     secret,
 };
 use sqlx::{PgConnection, types::Uuid};
-use vera_domain::{access::Limit, look, person};
+use vera_domain::{access::Limit, look, person, reach as domain_reach};
 use vera_protocol::{
     AccountId, Agent, AgentId, Computer, ComputerId, ConversationId, Ending, How, Look, Refusal,
     RequestId, SpaceId, What,
@@ -73,6 +73,28 @@ impl Database {
         Ok(changed > 0)
     }
 
+    /// Narrows the jobs of an agent to these addresses, or with nothing opens the internet to them again, by whoever
+    /// may make it. False when there is no such agent of theirs.
+    pub async fn set_reach(
+        &self,
+        me: AccountId,
+        agent: AgentId,
+        reach: Option<&[String]>,
+    ) -> Result<bool> {
+        let reach = reach
+            .map(|written| domain_reach::list(written).ok_or(Error::No(Refusal::NotAllowed)))
+            .transpose()?;
+        let mut tx = self.seen_by(me).await?;
+        let changed = sqlx::query("update agent set reach = $2 where id = $1")
+            .bind(agent.0)
+            .bind(reach)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok(changed > 0)
+    }
+
     /// Lets the agent only read in a space, or do nothing there. [`Limit::AsPerson`] takes the limit away.
     pub async fn limit_agent(
         &self,
@@ -123,8 +145,9 @@ impl Database {
     /// The agents the person can give work to: their own and those of their spaces.
     pub async fn agents(&self, me: AccountId) -> Result<Vec<Agent>> {
         let mut tx = self.seen_by(me).await?;
-        let rows: Vec<(Uuid, String, String, Option<Uuid>)> = sqlx::query_as(
-            "select id, name, look, space_id from agent
+        type Row = (Uuid, String, String, Option<Uuid>, Option<Vec<String>>);
+        let rows: Vec<Row> = sqlx::query_as(
+            "select id, name, look, space_id, reach from agent
              where account_id = me() or my_role(space_id) in ('owner', 'admin', 'member')
              order by name, id",
         )
@@ -132,11 +155,12 @@ impl Database {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(id, name, look, space)| Agent {
+            .map(|(id, name, look, space, reach)| Agent {
                 id: AgentId(id),
                 name,
                 look: looked(&look, AgentId(id)),
                 space: space.map(SpaceId),
+                reach,
             })
             .collect())
     }

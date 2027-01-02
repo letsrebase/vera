@@ -11,6 +11,7 @@ import {
 	ADA,
 	atWork,
 	beside,
+	calls,
 	covered,
 	did,
 	ELIA,
@@ -245,6 +246,19 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 	"agent-asks-permission": {
 		seed: {
 			state: atWork([step("m2", "s1", "Legge le pagine", true), permission("m2", "r1", { cut: "00", step: "s1" })]),
+		},
+		go: (page) => openTalk(page, "Catalogo di primavera"),
+	},
+	"agent-asks-program": {
+		seed: {
+			state: atWork([
+				permission("m2", "r1", {
+					call: "program",
+					input: "",
+					reaches: ["localhost:5432", "/opt/homebrew/Cellar/postgresql@17/17.6/bin/postgres"],
+					lasts: "running",
+				}),
+			]),
 		},
 		go: (page) => openTalk(page, "Catalogo di primavera"),
 	},
@@ -649,6 +663,48 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 			await page.waitForSelector("[data-inline]");
 		},
 	},
+	"connections-opened": {
+		seed: {
+			state: atWork([
+				did("m2", {
+					did: "notice",
+					notice: {
+						notice: "connected",
+						to: [
+							{ host: "api.github.com", port: 443, sent: 2400, received: 91_000, refused: false },
+							{ host: "registry.npmjs.org", port: 443, sent: 800, received: 4_200_000, refused: false },
+							{ host: "192.0.2.44", port: 8443, sent: 2_100_000, received: 300, refused: false },
+							{ host: "files.example.com", port: 443, sent: 0, received: 0, refused: true },
+							{
+								host: "github.com.a-very-long-name-that-goes-on.and-on.and-on.uploads.example.net",
+								port: 443,
+								sent: 512,
+								received: 100,
+								refused: false,
+							},
+						],
+					},
+				}),
+			]),
+		},
+		async go(page, lang) {
+			await openTalk(page, "Catalogo di primavera");
+			await page.click("[data-notice=connected] button");
+			await has(page, "files.example.com");
+		},
+	},
+	"settings-reach": {
+		seed: {
+			state: world({
+				team: { agents: [{ ...ELIA, reach: ["github.com", "api.example.com:8443"] }, ADA], computers: [] },
+			}),
+		},
+		async go(page, lang) {
+			await settings(page, lang);
+			await press(page, lang === "it" ? "Permessi" : "Permissions", "[data-settings-pages] button");
+			await has(page, "api.example.com:8443");
+		},
+	},
 	"computer-asks": {
 		seed: {
 			state: world({
@@ -731,6 +787,17 @@ test("a folder shared with the agents is taken back from the devices page", asyn
 	await page.waitForSelector("[data-inline]");
 	await press(page, "Smetti di condividere", "[data-inline] button");
 	await page.waitForFunction(() => !document.body.textContent?.includes("listini"));
+	await page.close();
+});
+
+test("an agent is narrowed once an address is written, and opened again", async () => {
+	const page = await show("settings-reach", { lang: "it" });
+	await page.type('input[placeholder="Indirizzo, come example.com"]', "non un indirizzo");
+	await page.keyboard.press("Enter");
+	await has(page, "Non è un indirizzo");
+	await press(page, "Togli github.com");
+	await page.waitForFunction(() => !document.querySelector("main, body")?.textContent?.includes("github.com"));
+	expect(await calls(page, "change_reach")).toHaveLength(1);
 	await page.close();
 });
 

@@ -63,6 +63,10 @@ pub(crate) const ROOTS: &[&str] = &[
     "CARGO_HTTP_CAINFO",
 ];
 pub(crate) const ROOTS_FILE: &str = "roots.pem";
+/// The word to Go's library that has it read that file and not ask the system, whatever Go the module was written for.
+pub(crate) const GO_READS_ROOTS: &str = "x509sslcertoverrideplatform=1";
+/// What an agent is told of programs written in Go, which ask the system about certificates when built before 1.27.
+pub(crate) const GO_TOLD: &str = "A program written in Go (gh, terraform and others) that cannot verify a certificate here (`x509: OSStatus`) was built with a Go older than 1.27: do the same with git or curl, or tell the person it needs an update.";
 /// Apple's Python is built on a LibreSSL that reads no variable: it is told the file from inside.
 const SITE: &str = r#"import os, ssl, sys
 
@@ -239,6 +243,13 @@ pub(crate) fn profile(allowed: &Allowed, network: &Network) -> String {
             .collect()
     };
     ports.extend(local.iter().cloned());
+    let own: Vec<_> = network
+        .own
+        .iter()
+        .map(|p| format!("localhost:{p}"))
+        .collect();
+    ports.extend(own.iter().cloned());
+    ports.extend(network.lent.iter().map(|p| format!("localhost:{p}")));
     for port in ports {
         profile.push_str(&format!(
             "(allow network-outbound (remote ip \"{port}\"))\n"
@@ -246,7 +257,7 @@ pub(crate) fn profile(allowed: &Allowed, network: &Network) -> String {
     }
     // To its own programs on this computer the job listens where it may connect. "localhost" is every address of the
     // computer to the system, so a server of the job on such a port can be reached from its network too.
-    for port in local {
+    for port in local.into_iter().chain(own) {
         profile.push_str(&format!(
             "(allow network-bind network-inbound (local ip \"{port}\"))\n"
         ));

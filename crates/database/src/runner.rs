@@ -193,6 +193,7 @@ impl Database {
             Option<String>,
             String,
             Option<String>,
+            Option<Vec<String>>,
         );
         let rows: Vec<Row> = sqlx::query_as(
             "select c.id, c.lease, c.reported, c.agent_id,
@@ -200,7 +201,8 @@ impl Database {
                     (select k.what from command k
                      where k.conversation_id = c.id and not k.done and k.what like '{\"do\":\"stop\"%'
                      order by k.seq desc limit 1),
-                    c.mode, (select f.path from job_folder f where f.conversation_id = c.id)
+                    c.mode, (select f.path from job_folder f where f.conversation_id = c.id),
+                    (select a.reach from agent a where a.id = c.agent_id)
              from conversation c join space s on s.id = c.space_id
              where c.computer_id = $1 and c.author_id = me() and c.agent_id is not null
                  and not limited(c.agent_id, c.space_id) and ($2::uuid is null or c.id = $2)
@@ -211,25 +213,28 @@ impl Database {
         .fetch_all(&mut *tx)
         .await?;
         rows.into_iter()
-            .map(|(id, lease, reported, agent, shared, stop, mode, folder)| {
-                let stop = match stop.map(|what| parsed(&what)).transpose()? {
-                    Some(Order::Stop { reported }) => Some(reported),
-                    _ => None,
-                };
-                Ok(Hold {
-                    conversation: ConversationId(id),
-                    lease,
-                    reported,
-                    agent: AgentId(agent),
-                    folder,
-                    shared,
-                    permissions: Permissions {
-                        mode: crate::permissions::mode(&mode)?,
-                    },
-                    stop,
-                    models: None,
-                })
-            })
+            .map(
+                |(id, lease, reported, agent, shared, stop, mode, folder, reach)| {
+                    let stop = match stop.map(|what| parsed(&what)).transpose()? {
+                        Some(Order::Stop { reported }) => Some(reported),
+                        _ => None,
+                    };
+                    Ok(Hold {
+                        conversation: ConversationId(id),
+                        lease,
+                        reported,
+                        agent: AgentId(agent),
+                        folder,
+                        reach,
+                        shared,
+                        permissions: Permissions {
+                            mode: crate::permissions::mode(&mode)?,
+                        },
+                        stop,
+                        models: None,
+                    })
+                },
+            )
             .collect()
     }
 

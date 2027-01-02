@@ -102,7 +102,7 @@ const NOTICES: { [K in Notice["notice"]]: Extract<Notice, { notice: K }> } = {
 	not_shared: { notice: "not_shared", folder: "/folder-10" },
 	tools_missing: { notice: "tools_missing", tools: ["tool-10"] },
 	job_stopped: { notice: "job_stopped", tool: "tool-11", wrote: "path-12" },
-	connected: { notice: "connected", to: [{ host: "path-14", port: 443, sent: 10, received: 2000 }] },
+	connected: { notice: "connected", to: [{ host: "path-14", port: 443, sent: 10, received: 2000, refused: false }] },
 	too_many_asks: { notice: "too_many_asks", to: "path-15:80", again: false },
 	too_many_places: { notice: "too_many_places", to: "path-16:80" },
 	more_runs_later: { notice: "more_runs_later", more: 17 },

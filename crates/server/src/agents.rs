@@ -12,15 +12,16 @@ use axum::{
     routing::{post, put},
 };
 use vera_database::Error;
-use vera_protocol::{AgentId, Made, NewAgent, NewLook};
+use vera_protocol::{AgentId, Made, NewAgent, NewLook, NewReach};
 
-/// More than a look weighs with a picture of the person's.
+/// More than a look weighs with a picture of the person's, and than a whole list of addresses.
 const LARGEST: usize = 16 * 1024;
 
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/api/agents", post(make))
         .route("/api/agents/{id}/look", put(look))
+        .route("/api/agents/{id}/reach", put(reach))
         .layer(DefaultBodyLimit::max(LARGEST))
 }
 
@@ -53,6 +54,23 @@ async fn look(
     Json(new): Json<NewLook>,
 ) -> Result<StatusCode, Fail> {
     let changed = app.db.set_look(me.account, agent, &new.look).await;
+    if changed.map_err(refused)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(UNKNOWN)
+    }
+}
+
+async fn reach(
+    State(app): State<App>,
+    Trusted(me): Trusted,
+    Path(agent): Path<AgentId>,
+    Json(new): Json<NewReach>,
+) -> Result<StatusCode, Fail> {
+    let changed = app
+        .db
+        .set_reach(me.account, agent, new.reach.as_deref())
+        .await;
     if changed.map_err(refused)? {
         Ok(StatusCode::NO_CONTENT)
     } else {

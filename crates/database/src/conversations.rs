@@ -471,6 +471,8 @@ impl SummaryRow {
                 name,
                 look: looked(&look, AgentId(id)),
                 space: self.worker_space.map(SpaceId),
+                // A worker is a face and a name: what it is narrowed to is read with the agents of the person.
+                reach: None,
             })),
             _ => None,
         };
