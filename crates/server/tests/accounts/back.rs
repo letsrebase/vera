@@ -147,7 +147,7 @@ async fn whoever_reads_the_mail_waits_and_a_code_throws_them_out() {
         .mail
         .with(
             "luca@example.com",
-            &["removed the other ways", "Di chissà chi"],
+            &["removed every other way", "Di chissà chi"],
         )
         .await;
     world.end().await;

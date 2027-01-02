@@ -80,11 +80,9 @@ const all = words({
 		retry: "Riprova",
 		asking: "Mi collego al server",
 		checking: "Controllo l'accesso",
-		ended:
-			"Questo dispositivo è stato scollegato o l’accesso è scaduto: la copia qui è stata cancellata.",
+		ended: "Questo dispositivo è stato scollegato o l’accesso è scaduto: la copia qui è stata cancellata.",
 		kept: "Questo dispositivo è scollegato, ma alcuni messaggi non erano partiti: restano qui. Entra con lo stesso account per inviarli.",
-		offline:
-			"Il server non ha risposto. Controlla la connessione e riapri il browser.",
+		offline: "Il server non ha risposto. Controlla la connessione e riapri il browser.",
 		expired: "La pagina nel browser è scaduta: aprila di nuovo.",
 	},
 	en: {

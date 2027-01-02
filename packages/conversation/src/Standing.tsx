@@ -26,8 +26,7 @@ const all = words({
 		refused: "Il sistema non ha permesso di creare la protezione:",
 		system: "Il sistema non è ancora supportato:",
 		off_missing: "La protezione è spenta.",
-		new_git_folders:
-			"Qui una nuova cartella git non viene bloccata: viene spostata subito dopo.",
+		new_git_folders: "Qui una nuova cartella git non viene bloccata: viene spostata subito dopo.",
 		unknown: "Manca una protezione che questa versione di Vera non conosce.",
 		behind: "In sottofondo",
 		since: "dalle",

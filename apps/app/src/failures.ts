@@ -9,8 +9,7 @@ export const failures = words({
 		later: "Troppi tentativi. Riprova più tardi, o domani.",
 		signed_out: "L'accesso di questo dispositivo è terminato. Accedi di nuovo.",
 		unknown: "Non c'è più.",
-		no_server:
-			"Questa app non sa a quale server collegarsi. Scaricala dal tuo server, o chiedi a chi lo gestisce.",
+		no_server: "Questa app non sa a quale server collegarsi. Scaricala dal tuo server, o chiedi a chi lo gestisce.",
 		keychain: "Il portachiavi del sistema non risponde. Sbloccalo e riprova.",
 		browser: "Il sistema non ha aperto il browser. Imposta un browser predefinito e riprova.",
 		no_accounts: "Questo server non riesce a collegare account. Avvisa chi lo gestisce.",
@@ -34,8 +33,7 @@ export const failures = words({
 		later: "Too many tries. Try again later, or tomorrow.",
 		signed_out: "This device is no longer signed in. Sign in again.",
 		unknown: "It is not there any more.",
-		no_server:
-			"This app doesn’t know which server to use. Download it from your server, or ask whoever runs it.",
+		no_server: "This app doesn’t know which server to use. Download it from your server, or ask whoever runs it.",
 		keychain: "The system's keychain does not answer. Unlock it and try again.",
 		browser: "The system did not open the browser. Set a default browser and try again.",
 		no_accounts: "This server cannot connect accounts. Tell whoever runs it.",

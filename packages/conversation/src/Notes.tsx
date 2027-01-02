@@ -9,7 +9,10 @@ const all = words({
 	it: {
 		/** Where model accounts are looked after, as the sentences below name it. */
 		models: "Impostazioni, Modelli",
-		gaveUp: plural({ one: "Il lavoro si è interrotto {n} volta senza fare passi avanti ed è stato lasciato lì.", other: "Il lavoro si è interrotto {n} volte di fila senza fare passi avanti ed è stato lasciato lì." }),
+		gaveUp: plural({
+			one: "Il lavoro si è interrotto {n} volta senza fare passi avanti ed è stato lasciato lì.",
+			other: "Il lavoro si è interrotto {n} volte di fila senza fare passi avanti ed è stato lasciato lì.",
+		}),
 		notResumed: "Il lavoro interrotto non si può riprendere:",
 		tries: plural({ one: "dopo {n} tentativo", other: "dopo {n} tentativi" }),
 		notDelivered: "Le parole non sono arrivate all'agente",
@@ -71,7 +74,8 @@ const all = words({
 		noHour: "Non si sa quando riparte. Scrivi quando vuoi riprovare.",
 		dontRestart: "Non ripartire",
 		restarting: "Sto ripartendo",
-		stillLimited: (tries: number) => `Dopo ${tries} tentativi il limite c’è ancora: non riparte più da solo. Scrivi quando vuoi riprovare.`,
+		stillLimited: (tries: number) =>
+			`Dopo ${tries} tentativi il limite c’è ancora: non riparte più da solo. Scrivi quando vuoi riprovare.`,
 		another: "Scegli un altro modello",
 		notDone: "Non è riuscito: riprova.",
 		paidNow: (to: string) => `Si continua con ${to}, che si paga a consumo.`,
@@ -89,7 +93,10 @@ const all = words({
 	},
 	en: {
 		models: "Settings, Models",
-		gaveUp: plural({ one: "The work was cut off {n} time without getting further and was left there.", other: "The work was cut off {n} times in a row without getting further and was left there." }),
+		gaveUp: plural({
+			one: "The work was cut off {n} time without getting further and was left there.",
+			other: "The work was cut off {n} times in a row without getting further and was left there.",
+		}),
 		notResumed: "The work that was cut off cannot be taken up again:",
 		tries: plural({ one: "after {n} try", other: "after {n} tries" }),
 		notDelivered: "The words did not reach the agent",
@@ -150,7 +157,8 @@ const all = words({
 		noHour: "There’s no telling when it restarts. Write when you want to try again.",
 		dontRestart: "Do not restart",
 		restarting: "Starting again",
-		stillLimited: (tries: number) => `After ${tries} tries the limit is still there: it won’t restart by itself any more. Write when you want to try again.`,
+		stillLimited: (tries: number) =>
+			`After ${tries} tries the limit is still there: it won’t restart by itself any more. Write when you want to try again.`,
 		another: "Choose another model",
 		notDone: "That did not work: try again.",
 		paidNow: (to: string) => `Going on with ${to}, which is paid by use.`,
