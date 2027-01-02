@@ -90,6 +90,7 @@ const permission = (more: Partial<Extract<Ask, { kind: "permission" }>> = {}): A
 	cut: null,
 	why: null,
 	same: null,
+	renews: false,
 	...more,
 });
 
@@ -320,7 +321,7 @@ export function WorkStates() {
 						request(
 							"f4",
 							{ kind: "folder", name: "catalogo", path: "Sites/catalogo", copy: true },
-							closed({ kind: "decided", decision: "allow" }),
+							closed({ kind: "chosen", folder: "catalogo" }),
 						),
 						request(
 							"f5",

@@ -110,6 +110,7 @@ const permission: Ask = {
 	cut: null,
 	why: null,
 	same: null,
+	renews: false,
 };
 
 /** Every wait of the interface, together: one family, and none of them still. */
