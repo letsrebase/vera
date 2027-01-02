@@ -14,7 +14,7 @@ const all = words({
 	en: {
 		unseeing: (model: string) => `${model} can’t see pictures.`,
 		use: (model: string, agent: string) => `Use ${model} for ${agent}`,
-		byUse: "It is paid by use.",
+		byUse: "It is pay as you go.",
 		nobody: "No model you can use now sees pictures: the agent gets the file.",
 		notChosen: "Couldn’t change the model.",
 		chosen: (model: string, agent: string) => `${agent} now uses ${model}.`,

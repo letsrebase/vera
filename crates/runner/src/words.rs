@@ -350,7 +350,7 @@ impl Language {
                 "  NOT SHARED: it is not one that can be given"
             }
             (Italian, false, Some(NotShared::Rules)) => {
-                "  NON CONDIVISA: non è una che si può affidare"
+                "  NON CONDIVISA: non si può dare agli agenti"
             }
             (_, false, None) => "",
         };
@@ -412,7 +412,7 @@ impl Language {
                 format!("La cartella {} non esiste.", path.display())
             }
             (English, Unfit::Home) => "Your home folder, or one that contains it, is never given to the agents. Choose a folder inside it.".to_owned(),
-            (Italian, Unfit::Home) => "La tua cartella personale, o una che la contiene, non si affida agli agenti. Scegli una cartella al suo interno.".to_owned(),
+            (Italian, Unfit::Home) => "La tua cartella personale, o una che la contiene, non si può dare agli agenti. Scegli una cartella al suo interno.".to_owned(),
             (English, Unfit::Data(path)) => {
                 format!("{} is where the runner keeps its own data.", path.display())
             }
@@ -428,7 +428,7 @@ impl Language {
                 path.display()
             ),
             (Italian, Unfit::System(path)) => format!(
-                "{} contiene file di sistema, programmi o le loro impostazioni: agli agenti non si affida.",
+                "{} contiene file di sistema, programmi o le loro impostazioni: gli agenti non la possono avere.",
                 path.display()
             ),
             (English, Unfit::Socket(path)) => format!(
@@ -436,7 +436,7 @@ impl Language {
                 path.display()
             ),
             (Italian, Unfit::Socket(path)) => format!(
-                "{} serve a parlare con un programma in esecuzione: agli agenti non si affida una cartella che lo contiene.",
+                "{} serve a parlare con un programma in esecuzione: agli agenti non si dà una cartella che lo contiene.",
                 path.display()
             ),
             (English, Unfit::Changed(path)) => format!(
@@ -452,7 +452,7 @@ impl Language {
                 path.display()
             ),
             (Italian, Unfit::Starts(path)) => format!(
-                "Il computer avvia da sé {}, che sta in quella cartella: agli agenti non si affida.",
+                "Il computer avvia da sé {}, che sta in quella cartella: agli agenti non si dà.",
                 path.display()
             ),
             (English, Unfit::InWork(path)) => format!(

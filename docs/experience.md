@@ -33,6 +33,7 @@ What a person sees and what the product does. Whoever builds a surface follows i
 | 2026-12-29 | Unanswered questions | The agent goes on with the rest and reminds the person before the deadline |
 | 2026-12-29 | Passwords | A password manager inside the app, with import. Agents never see a password. No linked browser profiles, unless strictly necessary |
 | 2026-12-29 | Language | Simple but precise and not informal, everywhere: "Invia", never "Manda" |
+| 2027-01-02 | Texts | What a person would say to another at their desk, Italian and English each written in its own language: short, no reassuring line, no slogan, and nothing the product does not do |
 | 2026-12-29 | Reading saved passwords | Allowed with a fingerprint, hidden again after ten seconds |
 | 2026-12-29 | Using a password | Asks with a fingerprint. Autonomous access only where the person turns it on |
 | 2026-12-29 | Browser for agents | The app's own, in the cloud. On the person's computer when a site refuses the cloud |

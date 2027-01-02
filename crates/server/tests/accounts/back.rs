@@ -23,7 +23,7 @@ async fn make_codes(world: &World, token: &str, email: &str) -> Vec<String> {
         .api("POST", "/api/codes/numbers", Some(token), None)
         .await;
     assert_eq!(status, 202, "{said}");
-    let mail = world.mail.with(email, &["code to get into Vera"]).await;
+    let mail = world.mail.with(email, &["code to sign in to Vera"]).await;
     let right = mail.numbers();
     let wrong = if right == "000000" {
         "000001"
@@ -84,7 +84,7 @@ async fn a_code_lets_back_in_whoever_lost_their_mailbox_once() {
     fill(&mut world, &tab, "code", "AAAA-AAAA-AAAA").await;
     world.browser.press(&tab, "use-code").await;
     let problem = world.browser.problem(&tab).await;
-    assert!(problem.contains("Wrong mail or code"), "{problem}");
+    assert!(problem.contains("Wrong email or code"), "{problem}");
 
     let link = come_back(&mut world, &tab, &codes[0], verifier, false).await;
     let back = world
@@ -111,7 +111,7 @@ async fn a_code_lets_back_in_whoever_lost_their_mailbox_once() {
     fill(&mut world, &again, "code", &codes[0]).await;
     world.browser.press(&again, "use-code").await;
     let problem = world.browser.problem(&again).await;
-    assert!(problem.contains("Wrong mail or code"), "{problem}");
+    assert!(problem.contains("Wrong email or code"), "{problem}");
     world.end().await;
 }
 

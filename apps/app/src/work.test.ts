@@ -103,7 +103,7 @@ test("a call that is cut takes no yes until the whole was opened and seen", asyn
 		},
 		390,
 	);
-	await has(page, "Qui c'è solo una parte della chiamata.");
+	await has(page, "Qui vedi solo una parte della chiamata.");
 	const yes = "[data-request] footer button:last-of-type";
 	await page.$eval(yes, (e) => (e as HTMLElement).click());
 	expect(await calls(page, "decide")).toEqual([]);

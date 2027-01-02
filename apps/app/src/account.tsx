@@ -9,16 +9,16 @@ import look from "./account.module.css";
 
 const all = words({
 	it: {
-		settings: "Niente account. Resta tutto su questo Mac: niente telefono, team o copia se si rompe.",
+		settings: "Niente account. Resta tutto su questo Mac: niente telefono né team, e se si rompe perdi tutto.",
 		devices: "Per ritrovare i tuoi agenti sul telefono o su un altro computer serve un account.",
-		days: "Il tuo lavoro sta solo su questo Mac. Con un account lo ritrovi anche se si rompe, e dal telefono.",
+		days: "Il tuo lavoro è solo su questo Mac. Con un account non lo perdi se si rompe, e lo vedi dal telefono.",
 		make: "Crea account",
 		later: "Più tardi",
 	},
 	en: {
-		settings: "No account. Everything stays on this Mac: no phone, no team, no copy if it breaks.",
+		settings: "No account. Everything stays on this Mac: no phone or team, and if it breaks it’s all gone.",
 		devices: "To find your agents on your phone or on another computer you need an account.",
-		days: "Your work lives only on this Mac. With an account you find it again if the Mac breaks, and from your phone.",
+		days: "Your work is only on this Mac. With an account you don’t lose it if the Mac breaks, and you see it on your phone.",
 		make: "Create account",
 		later: "Later",
 	},

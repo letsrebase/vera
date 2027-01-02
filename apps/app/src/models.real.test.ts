@@ -65,7 +65,7 @@ const WORDS = {
 		cancel: "Cancel the connection",
 		other: "provider",
 		apiKey: "API key",
-		inBrowser: "Go on in your browser",
+		inBrowser: "Continue in the browser",
 		open: "Open the browser",
 		copyAndOpen: "Copy the code and open the browser",
 		go: "Continue",

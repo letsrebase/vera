@@ -8,7 +8,7 @@ import { type Reader, Unseen } from "./Unseen";
 const all = words({
 	it: {
 		message: "Messaggio",
-		near: "Vicino alla lunghezza massima di un messaggio.",
+		near: "Il messaggio è quasi al limite di lunghezza.",
 		over: plural({
 			one: "Troppo lungo: togli almeno {n} carattere per inviarlo.",
 			other: "Troppo lungo: togli circa {n} caratteri per inviarlo.",
@@ -21,12 +21,12 @@ const all = words({
 		many: plural({ one: "Al massimo {n} file per messaggio.", other: "Al massimo {n} file per messaggio." }),
 		unread: "Non riesco ad allegare",
 		added: "Allegato",
-		needLine: "Per riprendere i file serve la connessione.",
-		notBack: "Non riesco a riprendere i file.",
+		needLine: "Per riavere i file serve la connessione.",
+		notBack: "Non riesco a recuperare i file.",
 	},
 	en: {
 		message: "Message",
-		near: "Close to the longest a message can be.",
+		near: "Your message is close to the length limit.",
 		over: plural({
 			one: "Too long: remove at least {n} character to send it.",
 			other: "Too long: remove about {n} characters to send it.",

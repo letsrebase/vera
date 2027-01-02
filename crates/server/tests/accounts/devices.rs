@@ -85,7 +85,10 @@ async fn a_new_phone_reads_at_once_and_opens_the_rest_after_the_yes_of_the_old_o
         .mail
         .with(
             "luca@example.com",
-            &["Telefono di Luca", "got into your account with your mail"],
+            &[
+                "Telefono di Luca",
+                "signed in to your account with your email",
+            ],
         )
         .await;
     let mine = account(&world, &phone.token).await;
@@ -183,7 +186,7 @@ async fn a_new_phone_reads_at_once_and_opens_the_rest_after_the_yes_of_the_old_o
     assert_eq!(status, 204);
     world
         .mail
-        .with("luca@example.com", &["You opened", "Telefono di Luca"])
+        .with("luca@example.com", &["You gave access", "Telefono di Luca"])
         .await;
     assert_eq!(
         account(&world, &phone.token).await["held_until"],
@@ -446,7 +449,7 @@ async fn six_numbers_do_their_one_thing_once_however_many_requests_use_them_at_o
     assert_eq!(status, 202);
     let mail = world
         .mail
-        .with("luca@example.com", &["code to get into Vera"])
+        .with("luca@example.com", &["code to sign in to Vera"])
         .await;
     let code = json!({ "code": mail.numbers() });
     once(
@@ -470,7 +473,7 @@ async fn an_address_written_with_other_letters_of_unicode_is_mailed_as_it_is_kep
     assert_eq!(status, 202, "{said}");
     let mail = world
         .mail
-        .with("kevin@example.com", &["code to get into Vera"])
+        .with("kevin@example.com", &["code to sign in to Vera"])
         .await;
     let proof = json!({ "numbers": mail.numbers() });
     let (status, said) = world
@@ -525,7 +528,7 @@ async fn a_stranger_who_uses_up_a_mailbox_keeps_nobody_who_is_in_from_their_code
     assert_eq!(ask().await, 202);
     let mail = world
         .mail
-        .with("luca@example.com", &["code to get into Vera"])
+        .with("luca@example.com", &["code to sign in to Vera"])
         .await;
     let code = json!({ "code": mail.numbers() });
     let (status, said) = world
@@ -565,7 +568,7 @@ async fn numbers_are_sent_so_often_and_no_more_to_any_address_or_from_anywhere()
     assert_eq!(known.0, 202);
     let sent = world
         .mail
-        .with("nobody@example.com", &["code to get into Vera"])
+        .with("nobody@example.com", &["code to sign in to Vera"])
         .await;
     sent.numbers();
 

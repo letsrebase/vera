@@ -61,7 +61,7 @@ describe("on one's own machine", () => {
 		expect(await calls(page, "sign_in")).toEqual([]);
 		// It asks for nothing while it connects.
 		await page.evaluate(() => window.core.connecting({ is: "downloading", done: 1, whole: 2 }));
-		await has(page, "Scarico il motore degli agenti");
+		await has(page, "Scarico quello che serve agli agenti");
 		expect(await text(page)).not.toContain("1 richiesta");
 		await page.done();
 	}, 30_000);
@@ -85,7 +85,7 @@ describe("on one's own machine", () => {
 		await title(page, "Rieccoti");
 		expect(await page.$("input")).toBeNull();
 		await page.evaluate(() => window.core.access({ is: "signed_out", note: "ended" }));
-		await has(page, "la ritrovi entrando");
+		await has(page, "la ritrovi quando entri");
 		await press(page, "Entra come Luca Ferri");
 		await page.waitForSelector("nav");
 		expect(await calls(page, "enter_as_owner")).toEqual([{ name: null, language: "it" }]);

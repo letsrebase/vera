@@ -17,18 +17,18 @@ import { NO_STATE, useLive } from "./live";
 
 const all = words({
 	it: {
-		refused: "La tua risposta non è valsa.",
+		refused: "La tua risposta non è stata accettata.",
 		close: "Chiudi avviso",
 		reading: "Leggo la richiesta…",
-		unread: "La richiesta non si è potuta leggere.",
+		unread: "Non riesco a leggere la richiesta.",
 		retry: "Riprova",
 	},
 	en: {
-		refused: "Your answer did not count.",
+		refused: "Your answer was not accepted.",
 		close: "Close the notice",
 		reading: "Reading the request…",
-		unread: "The request could not be read.",
-		retry: "Retry",
+		unread: "Couldn’t read the request.",
+		retry: "Try again",
 	},
 });
 

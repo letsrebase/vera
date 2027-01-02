@@ -104,7 +104,7 @@ impl Device {
         self.gate.ask_numbers(email, "en").await.unwrap();
         let entrance = self.gate.entrance().await.unwrap();
         assert_eq!(entrance.numbers_sent_to.as_deref(), Some(email));
-        let mail = world.mail.with(email, &["code to get into Vera"]).await;
+        let mail = world.mail.with(email, &["code to sign in to Vera"]).await;
         let code = mail.numbers();
         let asked = self.gate.type_numbers(&code, None).await.unwrap();
         assert_eq!(

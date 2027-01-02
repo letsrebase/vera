@@ -13,7 +13,7 @@ const all = words({
 		job: "Lavoro",
 		settings: "Impostazioni",
 		none: "Nessun risultato.",
-		more: "Altri {n}: scrivi un'altra parola.",
+		more: "Altri {n}: aggiungi una parola.",
 		found: "Risultati",
 	},
 	en: {
@@ -23,7 +23,7 @@ const all = words({
 		job: "Job",
 		settings: "Settings",
 		none: "Nothing found.",
-		more: "{n} more: write another word.",
+		more: "{n} more: add a word.",
 		found: "Results",
 	},
 });
