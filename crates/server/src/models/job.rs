@@ -2,9 +2,9 @@
 //! Their own words are the only ones that reach their agent (`access::answered_on_own_account`), so their accounts
 //! serve also in a conversation a team sees.
 
-use super::{Models, lists::Known, owned::Owned};
+use super::{Models, lists::Known, owned::Owned, use_of::spent};
 use std::{collections::HashSet, sync::Arc};
-use vera_database::{Database, ProviderAccount, SecretId};
+use vera_database::{Database, ProviderAccount, SecretId, SpendLimit};
 use vera_protocol::{
     AccountId, Fault, ModelChoice, ModelKind, ModelPick, ModelState, Notice, runner::Chains,
 };
@@ -42,6 +42,21 @@ pub struct Wanted<'a> {
     pub chat: bool,
     /// What the job's own turns had first until now.
     pub before: Option<&'a ModelPick>,
+    /// Their limit in money, and whether it is used up.
+    pub limit: Option<SpendLimit>,
+}
+
+/// The line, with a limit to set along with the yes it offers, where the person has none.
+fn asking(mut line: Notice, limit: Option<SpendLimit>) -> Notice {
+    if let Notice::Account {
+        paid_off,
+        needs_limit,
+        ..
+    } = &mut line
+    {
+        *needs_limit = *paid_off && limit.is_none();
+    }
+    line
 }
 
 /// Why a pick that cannot answer cannot.
@@ -83,7 +98,9 @@ impl Models {
             matches!(self.fault(account), None | Some(Fault::Limited { .. }))
                 .then(|| self.known(db, person, account))
         })
-        .going_on(wanted.paid_goes_on);
+        // Without a limit nothing paid by use takes over by itself.
+        .going_on(wanted.paid_goes_on && wanted.limit.is_some())
+        .spent(spent(wanted.limit.as_ref()));
         let own = mine.chain(
             choice,
             if wanted.chat {
@@ -159,12 +176,13 @@ impl Models {
                         accounts.find(|a| !mine.spared(a.id))
                     });
                 Some(account.map_or(Notice::NoAccount, |a| {
-                    let fault = self.fault(a).unwrap_or(Fault::Ended);
-                    mine.line(a, fault, mine.waits_for_yes(None))
+                    let fault = mine.fault(a).unwrap_or(Fault::Ended);
+                    asking(mine.line(a, fault, mine.waits_for_yes(None)), wanted.limit)
                 }))
             }
             (None, Some(account)) => {
-                Some(mine.line(account, Fault::Unreachable, mine.waits_for_yes(None)))
+                let line = mine.line(account, Fault::Unreachable, mine.waits_for_yes(None));
+                Some(asking(line, wanted.limit))
             }
         };
         if plan.first.is_none() {
@@ -175,7 +193,7 @@ impl Models {
             .own
             .iter()
             .copied()
-            .filter(|id| mine.account(*id).is_some_and(|a| self.fault(a).is_none()))
+            .filter(|id| mine.account(*id).is_some_and(|a| mine.fault(a).is_none()))
             .collect();
         // A kind with no model of its own, as when no plan can answer for it, is done with what the job runs on: omp
         // would take one of the others by itself.
@@ -228,8 +246,9 @@ impl Models {
         from: &str,
         to: &str,
         heard: Option<Fault>,
+        limit: Option<&SpendLimit>,
     ) -> Notice {
-        let mine = Owned::new(self, accounts, |_| None);
+        let mine = Owned::new(self, accounts, |_| None).spent(spent(limit));
         let (left, went) = (mine.picked(from), mine.picked(to));
         let account = |pick: &Option<ModelPick>| {
             pick.as_ref()
@@ -238,7 +257,7 @@ impl Models {
         let why = match account(&left) {
             // A provider's own name passes to another account of it once the one it stood for is removed.
             Some(left) if account(&went).is_none_or(|went| went.id != left.id) => {
-                self.fault(left).or(heard).unwrap_or(Fault::Unreachable)
+                mine.fault(left).or(heard).unwrap_or(Fault::Unreachable)
             }
             _ => Fault::Removed,
         };
@@ -265,6 +284,14 @@ impl Models {
                 .as_ref()
                 .is_some_and(|pick| mine.images(pick) == Some(false)),
         }
+    }
+
+    /// Whether the model omp calls `selector` is paid by use: nothing when its account is gone.
+    pub async fn by_use(&self, accounts: &[ProviderAccount], selector: &str) -> Option<bool> {
+        self.providers().await.ok()?;
+        let mine = Owned::new(self, accounts, |_| None);
+        let pick = mine.picked(selector)?;
+        Some(mine.by_use(SecretId(pick.account)))
     }
 
     /// The model omp calls `selector`, as a line of the conversation says it.

@@ -171,7 +171,13 @@ async fn chain_by_hand(world: &World, person: &Person, kind: &str, picks: &[&Val
 async fn goes_on(world: &World, person: &Person, on: bool) -> Value {
     let path = "/api/models/choices/paid";
     let (status, said) = world
-        .api(&person.session, "PUT", path, Some(json!({ "on": on })))
+        .api(
+            &person.session,
+            "PUT",
+            path,
+            // The limit a yes sets, high enough that nothing here reaches it.
+            Some(json!({ "on": on, "limit_micros": on.then_some(1_000_000_000_u64) })),
+        )
         .await;
     assert_eq!(status, 200, "{said}");
     said["paid_goes_on"].clone()

@@ -17,8 +17,8 @@ use ts_rs::TS;
 use uuid::Uuid;
 use vera_protocol::{
     AccountLabel, AgentId, ConversationId, GoOnPaid, ModelAccount, ModelChoice, ModelChoices,
-    ModelProvider, ModelSignIn, ModelUsage, PaidGoesOn, SignInStatus, SignInTyped, SpaceId,
-    StartSignIn,
+    ModelProvider, ModelSignIn, ModelUsage, PaidGoesOn, SetLimit, SignInStatus, SignInTyped,
+    SpaceId, StartSignIn, Use,
 };
 
 use crate::account::{Api, Failure, refusal};
@@ -179,9 +179,35 @@ impl Gate {
     }
 
     /// Whether the chains go on with what is paid by use when the plans cannot, and what each kind of work gets then.
-    pub async fn set_paid_goes_on(&self, on: bool) -> Result<ModelChoices, Failure> {
+    pub async fn set_paid_goes_on(
+        &self,
+        on: bool,
+        limit_micros: Option<u64>,
+    ) -> Result<ModelChoices, Failure> {
         let path = "/api/models/choices/paid";
-        self.ask(Method::PUT, path, Some(&PaidGoesOn { on })).await
+        let said = PaidGoesOn { on, limit_micros };
+        self.ask(Method::PUT, path, Some(&said)).await
+    }
+
+    /// Use and cost: of everything, of one conversation or of one agent.
+    pub async fn model_use(
+        &self,
+        conversation: Option<ConversationId>,
+        agent: Option<AgentId>,
+    ) -> Result<Use, Failure> {
+        let path = match (conversation, agent) {
+            (Some(conversation), _) => format!("/api/use?conversation={}", conversation.0),
+            (None, Some(agent)) => format!("/api/use?agent={}", agent.0),
+            (None, None) => "/api/use".to_owned(),
+        };
+        self.ask(Method::GET, &path, None::<&()>).await
+    }
+
+    /// The limit in money for what is paid by use, set or taken away.
+    pub async fn set_spend_limit(&self, micros: Option<u64>) -> Result<(), Failure> {
+        let path = "/api/use/limit";
+        self.done(Method::PUT, path, Some(&SetLimit { micros }))
+            .await
     }
 
     /// A job that waits for its plan goes on with what is paid by use: this one, or from now on every one.
@@ -189,10 +215,14 @@ impl Gate {
         &self,
         conversation: ConversationId,
         always: bool,
+        limit_micros: Option<u64>,
     ) -> Result<(), Failure> {
         let path = format!("/api/models/jobs/{}/paid", conversation.0);
-        self.done(Method::POST, &path, Some(&GoOnPaid { always }))
-            .await
+        let said = GoOnPaid {
+            always,
+            limit_micros,
+        };
+        self.done(Method::POST, &path, Some(&said)).await
     }
 
     /// The yes of one job, taken back.

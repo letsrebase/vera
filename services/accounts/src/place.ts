@@ -55,6 +55,9 @@ export function servePlace(upstream?: typeof fetch): void {
 								max_tokens: maxTokens,
 								// A million tokens of an answer at list price, where omp knows it.
 								price: cost.output > 0 ? cost.output : null,
+								// What the most a request may cost is worked out from, before it leaves.
+								input_price: cost.output > 0 ? cost.input : null,
+								cache_write_price: cost.output > 0 ? cost.cacheWrite : null,
 								class: identity.class,
 								revision: identity.revision?.split(".").map(Number) ?? [],
 							})),

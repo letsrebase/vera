@@ -1,0 +1,52 @@
+.use {
+	display: grid;
+	align-content: start;
+	gap: var(--space-6);
+}
+.use section,
+.card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2);
+}
+.use h3,
+.use h4 {
+	font: var(--text-body);
+	font-weight: var(--weight-strong);
+	overflow-wrap: anywhere;
+}
+.card {
+	border-radius: var(--radius-row);
+	background: var(--surface);
+	padding: var(--space-3) var(--space-4);
+}
+.total b {
+	font: var(--text-heading);
+}
+.total span,
+.quiet {
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+.reached {
+	color: var(--warning);
+	font-weight: var(--weight-medium);
+}
+.remove {
+	justify-self: start;
+}
+.parts {
+	display: grid;
+	gap: var(--space-1);
+}
+/* A long name wraps beside its figure, which stays on its line. */
+.parts div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: var(--space-3);
+}
+.parts dd {
+	font-weight: var(--weight-medium);
+	font-variant-numeric: tabular-nums;
+}

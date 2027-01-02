@@ -16,7 +16,7 @@ export {
 	type Mood,
 	stateWords,
 } from "./Face";
-export { Field, MessageField, type Talk } from "./Field";
+export { Amount, Field, MessageField, type Talk } from "./Field";
 export { FileTile } from "./FileTile";
 export { type Formats, formatsFor, useFormats } from "./formats";
 export { Greeting } from "./Greeting";

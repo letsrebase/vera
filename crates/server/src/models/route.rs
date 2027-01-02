@@ -5,7 +5,9 @@
 
 use super::{
     LARGEST_REQUEST, Models, Running, SENDS_WITHIN, Stop, Unusable,
+    meter::Answer,
     owned::{Owned, resolve},
+    use_of::{Counted, count, spent},
 };
 use crate::{App, limit::lock};
 use axum::{
@@ -26,8 +28,9 @@ use tokio::{
     sync::{broadcast, mpsc},
     time::{self, Instant},
 };
+use uuid::Uuid;
 use vera_database::{Connected, Database, ModelReach, ProviderAccount, SecretId, TokenId};
-use vera_protocol::{AccountId, ConversationId, Fault};
+use vera_protocol::{AccountId, ConversationId, Fault, Notice};
 
 /// What a runner may ask, and nothing else of the account: a model, and the list of them.
 const INFERENCE: &[(Method, &str)] = &[
@@ -50,10 +53,12 @@ const PASSED: &[&str] = &[
     "x-session-id",
     "idempotency-key",
 ];
+/// What a runner says a request is for, where the request itself does not: `check`, for the check of a permission.
+const PURPOSE: &str = "x-vera-purpose";
 const ANSWERED: &[&str] = &["content-type", "retry-after", "x-request-id", "request-id"];
 
 /// An error in the words a model's client reads.
-fn refuse(status: StatusCode, kind: &str, message: &str) -> Response {
+pub(super) fn refuse(status: StatusCode, kind: &str, message: &str) -> Response {
     let body = json!({ "type": "error", "error": { "type": kind, "message": message } });
     (status, Json(body)).into_response()
 }
@@ -66,7 +71,7 @@ fn not_valid() -> Response {
     )
 }
 
-fn fault(cause: impl std::fmt::Display) -> Response {
+pub(super) fn fault(cause: impl std::fmt::Display) -> Response {
     tracing::error!("a model request failed: {cause}");
     refuse(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -92,11 +97,11 @@ fn unusable(provider: &str, why: Unusable) -> Response {
 /// What is told in the conversation of a job when its account cannot answer and no other takes over. A token of no
 /// conversation tells nobody.
 #[derive(Clone)]
-struct Teller {
-    db: Database,
+pub(super) struct Teller {
+    pub(super) db: Database,
     models: Arc<Models>,
-    person: AccountId,
-    conversation: Option<ConversationId>,
+    pub(super) person: AccountId,
+    pub(super) conversation: Option<ConversationId>,
     /// Those of the conversation's own chain, one for each of its models.
     own: Vec<SecretId>,
     /// The name the runner asks by, which the conversation says the account by.
@@ -104,41 +109,53 @@ struct Teller {
 }
 
 impl Teller {
-    async fn say(&self, account: SecretId, fault: Fault) {
+    pub(super) async fn say(&self, account: SecretId, fault: Fault) {
         let Some(conversation) = self.conversation else {
             return;
         };
         let told = async {
             let accounts = self.db.provider_accounts(self.person).await?;
-            let free = accounts.iter().any(|a| {
-                a.id != account && self.own.contains(&a.id) && self.models.fault(a).is_none()
-            });
+            let limit = self.db.spend_limit(self.person).await?;
+            // Without them nothing is known to be paid by use, and the line says the fault alone.
+            if let Err(error) = self.models.providers().await {
+                tracing::warn!("the providers cannot be asked: {error:#}");
+            }
+            let mine = Owned::new(&self.models, &accounts, |_| None)
+                .going_on(self.db.paid_goes_on(self.person).await?)
+                .spent(spent(limit.as_ref()));
+            let free = accounts
+                .iter()
+                .any(|a| a.id != account && self.own.contains(&a.id) && mine.fault(a).is_none());
             // Who takes over says it, naming both, once omp has moved. What stops an account stops all its models.
             if free {
                 return Ok(());
             }
             // Before the refusal reaches the computer: the turn it ends finds the job waiting.
-            if let Fault::Limited {
-                back_at: Some(back_at),
-            } = fault
-            {
+            let waits = match fault {
+                Fault::Limited {
+                    back_at: Some(back_at),
+                } => Some((account, back_at)),
+                // No account's own: any that can answer, also once the limit is raised, starts the work again.
+                Fault::Spent { back_at, .. } => Some((SecretId(Uuid::nil()), back_at)),
+                _ => None,
+            };
+            if let Some((of, back_at)) = waits {
                 self.db
-                    .wait_for_plan(self.person, conversation, account, back_at)
+                    .wait_for_plan(self.person, conversation, of, back_at)
                     .await?;
             }
-            // Without them nothing is known to be paid by use, and the line says the fault alone.
-            if let Err(error) = self.models.providers().await {
-                tracing::warn!("the providers cannot be asked: {error:#}");
-            }
-            let goes_on = self.db.paid_goes_on(self.person).await?;
-            let mine = Owned::new(&self.models, &accounts, |_| None).going_on(goes_on);
             // A job that already takes what is paid by use is offered no yes.
             let paying = self.own.iter().any(|id| *id != account && mine.by_use(*id));
             let Some(refused) = mine.account(account) else {
                 return Ok(());
             };
-            let paid_off = !paying && mine.waits_for_yes(Some(account));
-            let notice = mine.line(refused, fault, paid_off);
+            // What the limit stopped is not helped by a yes to more of the same.
+            let spent = matches!(fault, Fault::Spent { .. });
+            let paid_off = !spent && !paying && mine.waits_for_yes(Some(account));
+            let mut notice = mine.line(refused, fault, paid_off);
+            if let Notice::Account { needs_limit, .. } = &mut notice {
+                *needs_limit = paid_off && limit.is_none();
+            }
             self.db.notice_once(self.person, conversation, notice).await
         };
         if let Err(error) = told.await {
@@ -446,10 +463,12 @@ fn relay(
     mut cutter: Cutter,
     running: Running,
     teller: Teller,
+    counted: Counted,
 ) -> Body {
     let (to, from) = mpsc::channel(1);
     tokio::spawn(async move {
         let _running = running;
+        let mut answer = Answer::default();
         let fault = {
             // One wait for the whole answer: started anew at each piece, its look at the token would never end while
             // the pieces come fast.
@@ -465,6 +484,9 @@ fn relay(
                         None => break None,
                     },
                 };
+                if let Ok(piece) = &chunk {
+                    answer.feed(piece);
+                }
                 tokio::select! {
                     biased;
                     fault = &mut cut => break fault,
@@ -472,6 +494,8 @@ fn relay(
                 }
             }
         };
+        // Before whoever reads sees the end: what it asks next finds this one counted as it was.
+        counted.answered(&teller, &answer).await;
         if let Some(fault) = fault {
             // Told after the place is free and the provider let go.
             drop((to, upstream, _running));
@@ -598,6 +622,12 @@ pub async fn model(
         }
         Err(Unread::NoRoom) => return fault("too many requests are being read at once"),
     };
+    // Written before it leaves, and refused where the person's limit has no room for it.
+    let purpose = headers.get(PURPOSE).and_then(|value| value.to_str().ok());
+    let counted = match count(&app, &models, &teller, &account, &path, purpose, &body).await {
+        Ok(counted) => counted,
+        Err(refused) => return refused,
+    };
     let request = Request {
         name,
         method,
@@ -622,8 +652,18 @@ pub async fn model(
         }
         answer = ask(&app, &models, &teller, account, request) => match answer {
             Ok(answer) => answer,
-            Err(refused) => return refused,
+            Err(refused) => {
+                counted.refused(&teller).await;
+                return refused;
+            }
         },
+    };
+    let counted = if answer.status().is_success() {
+        counted
+    } else {
+        // A request the provider refused took nothing.
+        counted.refused(&teller).await;
+        Counted::nothing()
     };
 
     let mut response = Response::builder().status(answer.status().as_u16());
@@ -634,7 +674,13 @@ pub async fn model(
     }
     // The request's bytes went with it: their share of the room is free.
     drop(held);
-    let body = relay(answer.bytes_stream().boxed(), cutter, running, teller);
+    let body = relay(
+        answer.bytes_stream().boxed(),
+        cutter,
+        running,
+        teller,
+        counted,
+    );
     response.body(body).unwrap_or_else(fault)
 }
 

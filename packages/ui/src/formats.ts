@@ -7,6 +7,8 @@ export type Formats = {
 	money(value: number, currency?: string): string;
 	/** Milliseconds since 1970, as the protocol says times. The day before today is "yesterday", here and below. */
 	date(at: number): string;
+	/** A month and its year, as UTC has it. */
+	month(at: number): string;
 	/** Without the year, for what is near. */
 	day(at: number): string;
 	/** Without the year, with the day of the week. */
@@ -23,6 +25,7 @@ function make(language: Language): Formats {
 	const money = new Map<string, Intl.NumberFormat>();
 	const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
 	const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
+	const month = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
 	const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
 	const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
 	const dateTime = new Intl.DateTimeFormat(locale, {
@@ -69,6 +72,7 @@ function make(language: Language): Formats {
 		},
 		date: (at) => written(date, at),
 		day: (at) => written(day, at),
+		month: (at) => month.format(at),
 		weekday: (at) => written(weekday, at),
 		time: (at) => time.format(at),
 		dateTime: (at) => written(dateTime, at),

@@ -145,6 +145,7 @@ const NOTICES: Notice[] = [
 		by_use: false,
 		fault: { is: "limited", back_at: AT },
 		paid_off: true,
+		needs_limit: false,
 	},
 	{
 		notice: "account",
@@ -154,6 +155,7 @@ const NOTICES: Notice[] = [
 		by_use: false,
 		fault: { is: "ended" },
 		paid_off: false,
+		needs_limit: false,
 	},
 	{ notice: "paid_now", to: "DeepSeek V4 Pro" },
 	{ notice: "still_limited", tries: 3 },
@@ -164,6 +166,7 @@ const live = (more: Partial<Live> = {}): Live => ({
 	actions: {
 		decide: async () => {},
 		goOnPaid: async () => {},
+		raiseLimit: async () => {},
 		stopWaiting: async () => {},
 		answer: async () => {},
 		answerOffer: async () => {},

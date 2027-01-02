@@ -72,6 +72,7 @@ import { FolderButton, FolderChip, type Folders, useNewFolder } from "./Folder";
 import { folderChoices, same } from "./folders";
 import { NO_STATE, useLive } from "./live";
 import look from "./Talk.module.css";
+import { UseOf } from "./Use";
 
 const all = words({
 	it: {
@@ -240,6 +241,8 @@ export function Talk({
 	const [sent, setSent] = useState(0);
 	const [notOpened, setNotOpened] = useState(false);
 	const [decided, setDecided] = useState(false);
+	const [using, setUsing] = useState(false);
+	const openUse = useCallback(() => setUsing(true), []);
 
 	/** How many times the person asked for it again, when it was long in coming. */
 	const [tries, setTries] = useState(0);
@@ -428,6 +431,7 @@ export function Talk({
 		offline,
 		yours,
 		openModels: onModels,
+		openUse,
 		openChanges: onReview,
 		openLink: openAddress,
 		resumesAt: listed?.resumes_at ?? null,
@@ -716,6 +720,7 @@ export function Talk({
 							</div>
 							<Decided open={decided} onClose={() => setDecided(false)} work={work} />
 						</div>
+						<UseOf open={using} onClose={() => setUsing(false)} conversation={id} agent={listed?.agent ?? null} />
 						{reviewing && yours && !gone && (
 							<Changes
 								key={id}

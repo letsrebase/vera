@@ -9,6 +9,7 @@ mod entry;
 mod files;
 mod fresh;
 mod people;
+mod spending;
 mod vault;
 mod way_back;
 

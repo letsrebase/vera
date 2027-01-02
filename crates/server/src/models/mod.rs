@@ -8,10 +8,12 @@ mod api;
 mod choices;
 mod job;
 mod lists;
+mod meter;
 mod owned;
 mod route;
 mod service;
 mod signin;
+mod use_of;
 
 pub use job::{Plan, Wanted};
 use lists::Lists;
@@ -444,6 +446,8 @@ pub fn routes(app: App) -> Router<App> {
         .route("/api/models/accounts/{id}", delete(api::remove))
         .route("/api/models/accounts/{id}/label", put(api::name))
         .route("/api/models/accounts/{id}/usage", get(api::usage))
+        .route("/api/use", get(use_of::show))
+        .route("/api/use/limit", put(use_of::set_limit))
         .route("/api/models/accounts/{id}/models", get(api::models))
         .route(
             "/api/models/sign-ins",

@@ -718,8 +718,12 @@ describe("the choice of models", () => {
 		await has(page, "Se i piani finiscono, continua con gli account a consumo");
 		expect(await checked(page)).toBe(false);
 		await page.click(yes);
+		// With no limit yet the row asks for one, and nothing is said to the server until it is given.
+		await page.waitForSelector("[data-setting=paid] form");
+		expect(await calls(page, "set_paid_goes_on")).toEqual([]);
+		await press(page, "Accendi");
 		await announced(page, "Salvato");
-		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true }]);
+		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true, limitMicros: 10_000_000 }]);
 		expect(await checked(page)).toBe(true);
 		// It is the person's, not one agent's.
 		await press(page, "Ada", "[data-setting=speed] label");
@@ -747,10 +751,10 @@ describe("the choice of models", () => {
 		await press(page, "Continua a consumo");
 		await has(page, "Fai così ogni volta");
 		await has(page, "Sto ripartendo");
-		expect(await calls(page, "go_on_job")).toEqual([{ conversation: "c1", always: false }]);
+		expect(await calls(page, "go_on_job")).toEqual([{ conversation: "c1", always: false, limitMicros: null }]);
 		await press(page, "Fai così ogni volta");
 		await page.waitForFunction(() => window.core.calls.filter(([name]) => name === "go_on_job").length === 2);
-		expect((await calls(page, "go_on_job"))[1]).toEqual({ conversation: "c1", always: true });
+		expect((await calls(page, "go_on_job"))[1]).toEqual({ conversation: "c1", always: true, limitMicros: null });
 		await page.waitForFunction(() => !document.querySelector("main")?.textContent?.includes("Fai così ogni volta"));
 		await press(page, "Non ripartire", "[data-notice=account] button");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "stop"));
@@ -817,6 +821,7 @@ const STOPPED: Seeded = (() => {
 				by_use: false,
 				fault: { is: "limited", back_at: resumes },
 				paid_off: true,
+				needs_limit: false,
 			},
 		}),
 	]) as { conversations: { id: string }[] };

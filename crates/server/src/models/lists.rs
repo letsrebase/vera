@@ -222,6 +222,12 @@ impl Models {
             id: String,
             name: String,
             price: Option<f64>,
+            #[serde(default)]
+            input_price: Option<f64>,
+            #[serde(default)]
+            cache_write_price: Option<f64>,
+            #[serde(default)]
+            max_tokens: Option<u64>,
             class: String,
             revision: Vec<u32>,
             images: bool,
@@ -244,6 +250,9 @@ impl Models {
                     id: row.id.strip_prefix(&prefix)?.to_owned(),
                     name: row.name,
                     price: row.price,
+                    input_price: row.input_price,
+                    cache_write_price: row.cache_write_price,
+                    max_tokens: row.max_tokens,
                     class: row.class,
                     revision: row.revision,
                     images: row.images,

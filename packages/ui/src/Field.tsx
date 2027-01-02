@@ -1,14 +1,14 @@
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { announce } from "./announce";
-import { IconButton } from "./Button";
+import { Button, IconButton } from "./Button";
 import look from "./Field.module.css";
 import { Icon } from "./Icon";
 import { useWords, words } from "./language";
 import { fromTab, isOutside } from "./pointer";
 
 const all = words({
-	it: { send: "Invia", talk: "Parla", stop: "Ferma" },
-	en: { send: "Send", talk: "Talk", stop: "Stop" },
+	it: { send: "Invia", talk: "Parla", stop: "Ferma", notAmount: "Scrivi una cifra sopra lo zero, come 10." },
+	en: { send: "Send", talk: "Talk", stop: "Stop", notAmount: "Write an amount above zero, such as 10." },
 });
 
 type Entry = HTMLInputElement | HTMLTextAreaElement;
@@ -82,6 +82,61 @@ export function Field({
 				</p>
 			)}
 		</div>
+	);
+}
+
+/** The sign of the currency the providers charge in: the same in both languages. */
+const DOLLAR = "$";
+
+/**
+ * An amount in dollars, which is what the providers charge in, written in the row of what it is for, and the button
+ * that says what is done with it. It is given and taken in millionths of a dollar.
+ */
+export function Amount({
+	label,
+	start,
+	action,
+	busy,
+	onSet,
+}: {
+	label: string;
+	/** What the field is filled with. */
+	start: number;
+	action: string;
+	busy?: boolean | undefined;
+	onSet(micros: number): void;
+}) {
+	const say = useWords(all);
+	const [typed, setTyped] = useState(() => String(start / 1_000_000));
+	const [wrong, setWrong] = useState(false);
+	return (
+		<form
+			className={look.amount}
+			noValidate
+			onSubmit={(event) => {
+				event.preventDefault();
+				// A comma is how half the world writes the decimals.
+				const dollars = Number(typed.trim().replace(",", "."));
+				const micros = Math.round(dollars * 1_000_000);
+				setWrong(!(micros > 0 && dollars <= 100_000));
+				if (micros > 0 && dollars <= 100_000) onSet(micros);
+			}}
+		>
+			<span aria-hidden="true">{DOLLAR}</span>
+			<Field
+				label={label}
+				value={typed}
+				inputMode="decimal"
+				error={wrong ? say.notAmount : undefined}
+				onChange={(value) => {
+					setTyped(value);
+					setWrong(false);
+				}}
+			/>
+			<Button type="submit" kind="main" busy={busy}>
+				{action}
+			</Button>
+		</form>
 	);
 }
 

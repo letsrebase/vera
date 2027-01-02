@@ -218,6 +218,8 @@ pub fn run() {
             models::model_choices,
             models::set_model_choice,
             models::set_paid_goes_on,
+            models::model_use,
+            models::set_spend_limit,
             models::go_on_job,
             models::stop_paying,
             models::forget_model_choice,

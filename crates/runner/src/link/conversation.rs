@@ -2269,6 +2269,7 @@ fn clipped(mut notice: Notice) -> Notice {
         | Notice::DiskFull
         | Notice::MoreRunsLater { .. }
         | Notice::StillLimited { .. }
+        | Notice::SpendNear { .. }
         | Notice::Unknown => {}
     }
     notice

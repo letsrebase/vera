@@ -29,4 +29,8 @@ account: string | null,
 /**
  * The account is paid by use, and not by a plan.
  */
-by_use: boolean, } | { "notice": "still_limited", tries: number, } | { "notice": "paid_now", to: string, } | { "notice": "disk_full" } | { "notice": "unknown" };
+by_use: boolean, 
+/**
+ * A yes to what is paid by use also sets a limit: the person has none.
+ */
+needs_limit: boolean, } | { "notice": "spend_near", limit_micros: number, spent_micros: number, } | { "notice": "still_limited", tries: number, } | { "notice": "paid_now", to: string, } | { "notice": "disk_full" } | { "notice": "unknown" };

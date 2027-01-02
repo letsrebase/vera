@@ -1,5 +1,5 @@
 import type { Notice, SpaceId, Work } from "@vera/client";
-import { Button, Icon, Panel, plural, useFormats, useWaiting, useWords, Waiting, words } from "@vera/ui";
+import { Amount, Button, Icon, Panel, plural, useFormats, useWaiting, useWords, Waiting, words } from "@vera/ui";
 import { useContext, useState } from "react";
 import { type Live, LiveContext } from "./context";
 import { called, useRestarts } from "./providers";
@@ -23,6 +23,7 @@ const all = words({
 		retrying: "Il modello non risponde e viene riprovato:",
 		gone: "non c'è più.",
 		fellEnded: (model: string) => `L'accesso di ${model} è scaduto`,
+		fellSpent: (model: string) => `Il tuo limite del mese ferma ${model}`,
 		fellLimited: (model: string) => `${model} ha raggiunto il limite`,
 		fellLimitedUntil: (model: string, time: string) => `${model} ha raggiunto il limite, che riparte il ${time}`,
 		fellRemoved: (model: string) => `L'account di ${model} è stato scollegato`,
@@ -86,6 +87,16 @@ const all = words({
 		wordsWait: "Le tue parole aspettano.",
 		tryLater: "Riprova tra poco.",
 		goOn: "Continua a consumo",
+		limitUsed: (limit: string) => `Hai raggiunto il limite di ${limit} di questo mese`,
+		raiseIt: "Alza il limite, o lascia il lavoro fermo.",
+		startsNext: (day: string) => `Riparte da solo il ${day}.`,
+		raise: "Alza il limite",
+		stayStopped: "Lascialo fermo",
+		newLimit: "Nuovo limite al mese, in dollari",
+		monthLimit: "Al massimo al mese, in dollari",
+		near: (spent: string, limit: string) =>
+			`Questo mese hai speso ${spent} dei ${limit} del tuo limite per ciò che si paga a consumo.`,
+		use: "Consumi e costi",
 		always: "Fai così ogni volta",
 		nothingToDo: "Non devi fare niente.",
 		noHour: "Non si sa quando riparte. Scrivi quando vuoi riprovare.",
@@ -123,6 +134,7 @@ const all = words({
 		retrying: "The model did not answer and is tried again:",
 		gone: "is not there any more.",
 		fellEnded: (model: string) => `The sign-in of ${model} has ended`,
+		fellSpent: (model: string) => `Your monthly limit stops ${model}`,
 		fellLimited: (model: string) => `${model} has reached its limit`,
 		fellLimitedUntil: (model: string, time: string) => `${model} has reached its limit, which starts again ${time}`,
 		fellRemoved: (model: string) => `The account of ${model} was disconnected`,
@@ -185,6 +197,16 @@ const all = words({
 		wordsWait: "Your words wait.",
 		tryLater: "Try again in a moment.",
 		goOn: "Go on, paid by use",
+		limitUsed: (limit: string) => `You have reached your ${limit} limit for this month`,
+		raiseIt: "Raise the limit, or leave the work stopped.",
+		startsNext: (day: string) => `It starts again by itself on ${day}.`,
+		raise: "Raise the limit",
+		stayStopped: "Leave it stopped",
+		newLimit: "New limit a month, in dollars",
+		monthLimit: "At most a month, in dollars",
+		near: (spent: string, limit: string) =>
+			`This month you have spent ${spent} of your ${limit} limit for what is paid by use.`,
+		use: "Use and cost",
 		always: "Do this every time",
 		nothingToDo: "There is nothing you need to do.",
 		noHour: "When it restarts is not known. Write when you want to try again.",
@@ -255,6 +277,8 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 					return say.fellOff(from);
 				case "gone":
 					return say.fellGone(from);
+				case "spent":
+					return say.fellSpent(from);
 				case "unreachable":
 				case undefined:
 					return say.fellSilent(from);
@@ -367,6 +391,11 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 				return say.paidNow(notice.to);
 			case "still_limited":
 				return say.stillLimited(notice.tries);
+			case "spend_near":
+				return say.near(
+					format.money(notice.spent_micros / 1_000_000, "USD"),
+					format.money(notice.limit_micros / 1_000_000, "USD"),
+				);
 			case "unknown":
 				return say.newer;
 			default:
@@ -393,6 +422,9 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 	);
 }
 
+/** The limit filled in where none is set yet: low, and changed as one likes. */
+export const LOW_LIMIT = 10_000_000;
+
 /** What the job changed up to here: the way to look at it. */
 export function ChangedLine({ work }: { work: Of<"changed"> }) {
 	const say = useWords(all);
@@ -412,14 +444,17 @@ export function ChangedLine({ work }: { work: Of<"changed"> }) {
 function AccountCard({ notice, live }: { notice: Extract<Notice, { notice: "account" }>; live: Live | null }) {
 	const say = useWords(all);
 	const restarts = useRestarts();
-	const [acting, setActing] = useState<"stop" | "go" | "always">();
+	const [acting, setActing] = useState<"stop" | "go" | "always" | "raise">();
+	/** The amount asked for in the card, before the yes that needs it. */
+	const [amount, setAmount] = useState<"go" | "raise">();
+	const format = useFormats();
 	const [failed, setFailed] = useState(false);
 	// After a yes for this job, the yes for every time is offered, once.
 	const [offered, setOffered] = useState(false);
 	const waits = live?.stopped === notice && live.resumesAt !== null;
 	// Between the yes and the start, which the computer makes.
 	const restarting = useWaiting(offered && waits);
-	const { provider, fault, account, by_use, paid_off } = notice;
+	const { provider, fault, account, by_use, paid_off, needs_limit } = notice;
 	const name = called(provider, notice.name || provider);
 	const who = account ? `${name} (${account})` : name;
 	const [title, body] = ((): [string, string] => {
@@ -432,6 +467,11 @@ function AccountCard({ notice, live }: { notice: Extract<Notice, { notice: "acco
 						: waits
 							? `${restarts(live?.resumesAt ?? fault.back_at, true)}. ${say.nothingToDo}`
 							: `${restarts(fault.back_at)}.`,
+				];
+			case "spent":
+				return [
+					say.limitUsed(format.money(fault.limit_micros / 1_000_000, "USD")),
+					waits ? `${say.raiseIt} ${say.startsNext(format.day(fault.back_at))}` : say.raiseIt,
 				];
 			case "ended":
 				return [say.accessEnded(who), say.connectAgain];
@@ -470,12 +510,25 @@ function AccountCard({ notice, live }: { notice: Extract<Notice, { notice: "acco
 				foot={
 					(open || offered) && (
 						<>
-							{waits && button(say.dontRestart, () => act("stop", live?.actions.stopWaiting()), "stop")}
+							{waits &&
+								button(
+									fault.is === "spent" ? say.stayStopped : say.dontRestart,
+									() => act("stop", live?.actions.stopWaiting()),
+									"stop",
+								)}
+							{open && fault.is === "spent" && amount !== "raise" && button(say.raise, () => setAmount("raise"))}
 							{open && button(say.another, () => live?.openModels())}
 							{open &&
 								paid_off &&
 								!offered &&
-								button(say.goOn, () => act("go", live?.actions.goOnPaid(false), () => setOffered(true)), "go")}
+								amount !== "go" &&
+								button(
+									say.goOn,
+									// With no limit yet the yes sets one, asked here first.
+									() =>
+										needs_limit ? setAmount("go") : act("go", live?.actions.goOnPaid(false), () => setOffered(true)),
+									"go",
+								)}
 							{offered &&
 								button(
 									say.always,
@@ -487,6 +540,29 @@ function AccountCard({ notice, live }: { notice: Extract<Notice, { notice: "acco
 				}
 			>
 				<p>{body}</p>
+				{open && amount === "go" && !offered && (
+					<Amount
+						label={say.monthLimit}
+						start={LOW_LIMIT}
+						action={say.goOn}
+						busy={acting === "go"}
+						onSet={(micros) =>
+							act("go", live?.actions.goOnPaid(false, micros), () => {
+								setAmount(undefined);
+								setOffered(true);
+							})
+						}
+					/>
+				)}
+				{open && amount === "raise" && fault.is === "spent" && (
+					<Amount
+						label={say.newLimit}
+						start={fault.limit_micros * 2}
+						action={say.raise}
+						busy={acting === "raise"}
+						onSet={(micros) => act("raise", live?.actions.raiseLimit(micros), () => setAmount(undefined))}
+					/>
+				)}
 				{restarting && <Waiting>{say.restarting}</Waiting>}
 				<p role="status" className={look.note}>
 					{failed ? say.notDone : ""}
@@ -511,6 +587,7 @@ export function StopLine({ work }: { work: Of<"stop"> }) {
 export function TurnLine({ work, stopped }: { work: Of<"turn">; stopped?: boolean }) {
 	const say = useWords(all);
 	const format = useFormats();
+	const open = useContext(LiveContext)?.openUse;
 	const dollars = work.usage.cost_micros / 1_000_000;
 	const cost =
 		work.paid === "account"
@@ -529,7 +606,16 @@ export function TurnLine({ work, stopped }: { work: Of<"turn">; stopped?: boolea
 					<div>{work.error ? `${say.turnFailed}: ${work.error}` : say.turnFailedBare}</div>
 				</div>
 			)}
-			{cost && <p className={look.cost}>{[work.model?.split("/").at(-1), cost].filter(Boolean).join(", ")}</p>}
+			{cost &&
+				(open ? (
+					// The line that says how the turn was paid is the way to all that the conversation used.
+					<button type="button" className={look.cost} onClick={open}>
+						{[work.model?.split("/").at(-1), cost].filter(Boolean).join(", ")}
+						<span className="unseen">{`. ${say.use}`}</span>
+					</button>
+				) : (
+					<p className={look.cost}>{[work.model?.split("/").at(-1), cost].filter(Boolean).join(", ")}</p>
+				))}
 		</>
 	);
 }

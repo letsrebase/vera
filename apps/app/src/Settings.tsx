@@ -7,6 +7,7 @@ import { Permissions } from "./Permissions";
 import type { SettingsPage } from "./route";
 import look from "./Settings.module.css";
 import type { ThisComputerState } from "./ThisComputer";
+import { UsePage } from "./Use";
 import { Ways } from "./Ways";
 
 const all = words({
@@ -23,6 +24,9 @@ const all = words({
 		waits: "{name} aspetta te",
 		requests: plural({ one: "{n} richiesta per te", other: "{n} richieste per te" }),
 		another: "Aggiungi un altro account",
+		use: "Consumi e costi",
+		useMore: "spesa soldi dollari limite abbonamento finestra riparte consumo cache",
+		limit: "Limite di spesa al mese",
 		models: "Modelli",
 		modelsMore:
 			"account abbonamento claude chatgpt gemini copilot chiave api fornitore accesso limite consumo piano team veloce equilibrato migliore riserva revisore controllo",
@@ -58,6 +62,9 @@ const all = words({
 		waits: "{name} is waiting for you",
 		requests: plural({ one: "{n} request for you", other: "{n} requests for you" }),
 		another: "Add another account",
+		use: "Use and cost",
+		useMore: "spending money dollars limit subscription window restarts usage cache",
+		limit: "Monthly spending limit",
 		models: "Models",
 		modelsMore:
 			"account subscription claude chatgpt gemini copilot api key provider sign in limit usage plan team fast balanced best reserve reviewer check",
@@ -82,10 +89,11 @@ const all = words({
 	},
 });
 
-const PAGES = ["models", "devices", "ways", "permissions"] as const satisfies readonly SettingsPage[];
+const PAGES = ["models", "use", "devices", "ways", "permissions"] as const satisfies readonly SettingsPage[];
 type Listed = (typeof PAGES)[number];
 const ICONS: Record<Listed, IconName> = {
 	models: "key",
+	use: "clock",
 	devices: "laptop",
 	ways: "person",
 	permissions: "shield",
@@ -98,6 +106,7 @@ const THINGS = {
 	speed: "models",
 	kinds: "models",
 	paid: "models",
+	limit: "use",
 	teams: "models",
 	computers: "devices",
 	finger: "ways",
@@ -280,6 +289,8 @@ export function Settings({
 				</h2>
 				{shown === "models" ? (
 					<Models spaces={list.spaces} agents={agents} team={team} sought={sought?.thing} />
+				) : shown === "use" ? (
+					<UsePage />
 				) : shown === "devices" ? (
 					<Devices list={list} drafts={drafts} standing={standing} computer={computer} me={me} />
 				) : shown === "ways" ? (

@@ -86,7 +86,8 @@ impl Database {
     pub async fn paid_goes_on(&self, me: AccountId) -> Result<bool> {
         let mut tx = self.seen_by(me).await?;
         let on: Option<bool> = sqlx::query_scalar(
-            "select paid_goes_on from model_choice where account_id = me() and agent_id is null",
+            "select paid_goes_on and exists (select from spend_limit where account_id = me())
+             from model_choice where account_id = me() and agent_id is null",
         )
         .fetch_optional(&mut *tx)
         .await?;

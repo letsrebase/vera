@@ -15,6 +15,7 @@ mod chains;
 mod look;
 mod omp;
 mod page;
+mod spend;
 mod world;
 
 use serde_json::{Value, json};

@@ -1,6 +1,7 @@
 import type { Message } from "@vera/client";
 import { Messages, Refused, Thread } from "@vera/conversation";
 import {
+	Amount,
 	Avatar,
 	announce,
 	Button,
@@ -48,6 +49,8 @@ import { WorkStates } from "./WorkGallery";
 
 const all = words({
 	en: {
+		atMost: "At most a month, in dollars",
+		setIt: "Set the limit",
 		send: "Send by mail",
 		later: "Change",
 		no: "Do not send",
@@ -190,6 +193,8 @@ const all = words({
 		tryTwo: "Make this week's list",
 	},
 	it: {
+		atMost: "Al massimo al mese, in dollari",
+		setIt: "Metti il limite",
 		send: "Invia via mail",
 		later: "Modifica",
 		no: "Non inviare",
@@ -359,6 +364,7 @@ export function Gallery() {
 			<Buttons />
 			<Held />
 			<Fields />
+			<Amounts />
 			<Numbers />
 			<Writing />
 			<Choices />
@@ -527,6 +533,16 @@ function Numbers() {
 			<CodeField label={say.code} value={typed} onChange={setTyped} />
 			<CodeField label={say.code} value="482051" onChange={() => {}} busy />
 			<CodeField label={say.code} value="111111" onChange={() => {}} error={say.wrongCode} />
+		</Section>
+	);
+}
+
+function Amounts() {
+	const say = useWords(all);
+	return (
+		<Section name="Amount">
+			<Amount label={say.atMost} start={10_000_000} action={say.setIt} onSet={() => {}} />
+			<Amount label={say.atMost} start={20_000_000} action={say.setIt} busy onSet={() => {}} />
 		</Section>
 	);
 }

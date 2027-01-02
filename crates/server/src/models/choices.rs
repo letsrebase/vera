@@ -1,7 +1,14 @@
 //! The page of the choices of models: what the person chose, for themselves or for an agent, and what each kind of
 //! work gets from it.
 
-use super::{Models, api::known, api::models_of, lists::Known, owned::Owned};
+use super::{
+    Models,
+    api::known,
+    api::models_of,
+    lists::Known,
+    owned::Owned,
+    use_of::{amount, spent},
+};
 use crate::{App, accounts::Fail, accounts::Signed, accounts::Trusted};
 use axum::{
     Json,
@@ -58,6 +65,7 @@ async fn shown(
     )
     .await;
     let goes_on = app.db.paid_goes_on(me).await?;
+    let limit = app.db.spend_limit(me).await?;
     // So that it is known how each is paid, also of those that cannot answer and were not asked for a list.
     if let Err(error) = models.providers().await {
         tracing::warn!("the providers cannot be asked: {error:#}");
@@ -68,7 +76,8 @@ async fn shown(
             .find(|(id, _)| *id == account.id)
             .map(|(_, known)| known.clone())
     })
-    .going_on(goes_on);
+    .going_on(goes_on)
+    .spent(spent(limit.as_ref()));
     let paid = mine.accounts.iter().any(|a| mine.by_use(a.id));
 
     let rows = ModelKind::ALL
@@ -108,6 +117,7 @@ async fn shown(
         offered: all,
         unlisted: mine.known.values().any(|k| matches!(k, Known::Failed)),
         paid_goes_on: (paid && mine.has_plan()).then_some(goes_on),
+        limit_micros: limit.map(|limit| limit.micros.unsigned_abs()),
         choice,
     })
 }
@@ -137,6 +147,26 @@ pub async fn choose(
     shown(&app, &models, me.account, agent).await.map(Json)
 }
 
+/// A yes to what is paid by use holds only beside a limit: the one said with it is set, and without one the person
+/// has to have one already.
+async fn limited(app: &App, me: AccountId, micros: Option<u64>) -> Result<(), Fail> {
+    match micros {
+        Some(micros) => {
+            let micros = amount(micros)?;
+            app.db
+                .set_spend_limit(me, Some(micros))
+                .await
+                .map_err(known)
+        }
+        None => match app.db.spend_limit(me).await? {
+            Some(_) => Ok(()),
+            None => Err(NO_LIMIT),
+        },
+    }
+}
+
+const NO_LIMIT: Fail = Fail::new(StatusCode::CONFLICT, "no_limit");
+
 /// Whether the person's chains go on with what is paid by use when their plans cannot: theirs alone, for every agent.
 pub async fn go_on_paid(
     State(app): State<App>,
@@ -144,6 +174,9 @@ pub async fn go_on_paid(
     Json(said): Json<PaidGoesOn>,
 ) -> Result<Json<ModelChoices>, Fail> {
     let models = models_of(&app)?;
+    if said.on {
+        limited(&app, me.account, said.limit_micros).await?;
+    }
     app.db
         .set_paid_goes_on(me.account, said.on)
         .await
@@ -159,6 +192,7 @@ pub async fn go_on_job(
     Json(said): Json<GoOnPaid>,
 ) -> Result<StatusCode, Fail> {
     models_of(&app)?;
+    limited(&app, me.account, said.limit_micros).await?;
     app.db
         .go_on_paid(me.account, ConversationId(conversation))
         .await

@@ -151,6 +151,18 @@
 	font: var(--text-caption);
 	color: var(--muted);
 }
+button.cost {
+	justify-self: start;
+	/* Quiet to the eye, and still a finger's width to touch. */
+	min-height: var(--button);
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+button.cost:hover {
+	color: var(--ink);
+	text-decoration: underline;
+}
 .later {
 	display: grid;
 	gap: var(--space-2);

@@ -446,6 +446,16 @@ pub enum Notice {
         /// The account is paid by use, and not by a plan.
         #[serde(default)]
         by_use: bool,
+        /// A yes to what is paid by use also sets a limit: the person has none.
+        #[serde(default)]
+        needs_limit: bool,
+    },
+    /// Most of the person's limit in money for the month is spent. Said once.
+    SpendNear {
+        #[ts(type = "number")]
+        limit_micros: u64,
+        #[ts(type = "number")]
+        spent_micros: u64,
     },
     /// The job went on by itself `tries` times and stopped at the limit each time: it waits for its person now.
     StillLimited { tries: u32 },
@@ -469,6 +479,14 @@ pub enum Fault {
     Limited {
         #[ts(type = "number | null")]
         back_at: Option<i64>,
+    },
+    /// The person's limit in money for the month is used up. It starts again with the next month, in milliseconds
+    /// since 1970.
+    Spent {
+        #[ts(type = "number")]
+        back_at: i64,
+        #[ts(type = "number")]
+        limit_micros: u64,
     },
     /// The person removed it.
     Removed,

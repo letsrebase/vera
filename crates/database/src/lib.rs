@@ -31,6 +31,7 @@ mod secret;
 mod secrets;
 mod sessions;
 mod sign_ins;
+mod spending;
 mod tokens;
 #[cfg(test)]
 mod vault_walls;
@@ -53,6 +54,7 @@ pub use runner::{MOST_KEPT, MOST_KEPT_BY_ACCOUNT, Runner, Taken};
 pub use secrets::{Deed, RECORD_PAGE, Record, Secret, SecretId};
 pub use sessions::Session;
 pub use sign_ins::{AccountInfo, Asking, Join, Outside, PasskeyInfo};
+pub use spending::{Asked, Limit as SpendLimit, Took, Used, UsedBy};
 pub use sqlx::postgres::PgConnectOptions;
 use sqlx::{ConnectOptions, PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use std::time::Duration;

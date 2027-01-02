@@ -36,6 +36,7 @@ test.each(shapes)("$name", async (shape) => {
 			openStep: async () => ({ input: shape.whole, output: null }),
 			stopRunning: async () => {},
 			goOnPaid: async () => {},
+			raiseLimit: async () => {},
 			stopWaiting: async () => {},
 		},
 		agent: "Elia",

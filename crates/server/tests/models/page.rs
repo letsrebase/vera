@@ -328,11 +328,18 @@ async fn invoke(State(bridge): State<Bridge>, Json(asked): Json<Asked>) -> Json<
                 let choice: ModelChoice = given(&args, "choice");
                 answered(gate.set_model_choice(given(&args, "agent"), &choice).await)
             }
-            "set_paid_goes_on" => answered(gate.set_paid_goes_on(given(&args, "on")).await),
+            "set_paid_goes_on" => answered(
+                gate.set_paid_goes_on(given(&args, "on"), given(&args, "limitMicros"))
+                    .await,
+            ),
             "stop_paying" => answered(gate.stop_paying(given(&args, "conversation")).await),
             "go_on_job" => answered(
-                gate.go_on_job(given(&args, "conversation"), given(&args, "always"))
-                    .await,
+                gate.go_on_job(
+                    given(&args, "conversation"),
+                    given(&args, "always"),
+                    given(&args, "limitMicros"),
+                )
+                .await,
             ),
             "forget_model_choice" => answered(
                 gate.forget_model_choice(given::<AgentId>(&args, "agent"))

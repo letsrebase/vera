@@ -25,8 +25,11 @@ export type Actions = {
 	/** `null` without a line to the server. */
 	openStep(step: string): Promise<Detail | null>;
 	stopRunning(running: string): Promise<void>;
-	/** A job that waits for its plan goes on with what is paid by use: this one, or from now on every one. */
-	goOnPaid(always: boolean): Promise<void>;
+	/** A job that waits for its plan goes on with what is paid by use: this one, or from now on every one. With
+	 * `limit`, in millionths of a dollar, the person's limit is set with that yes. */
+	goOnPaid(always: boolean, limit?: number): Promise<void>;
+	/** A higher limit for what is paid by use, and what it stopped goes on. */
+	raiseLimit(micros: number): Promise<void>;
 	/** Takes back the waiting: the job does not start again by itself. */
 	stopWaiting(): Promise<void>;
 };
@@ -38,6 +41,8 @@ export type Live = {
 	agent: string;
 	look: Look;
 	offline: boolean;
+	/** Opens what this conversation used and what it cost. */
+	openUse?: (() => void) | undefined;
 	/** The computer the conversation runs on, when one has it. */
 	computer: string | undefined;
 	/** The folders that computer shares to work in, for a folder that was shared after the agent proposed it. */

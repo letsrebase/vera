@@ -3,4 +3,4 @@
 /**
  * Why an account cannot answer.
  */
-export type Fault = { "is": "ended" } | { "is": "limited", back_at: number | null, } | { "is": "removed" } | { "is": "off" } | { "is": "unreachable" } | { "is": "gone" };
+export type Fault = { "is": "ended" } | { "is": "limited", back_at: number | null, } | { "is": "spent", back_at: number, limit_micros: number, } | { "is": "removed" } | { "is": "off" } | { "is": "unreachable" } | { "is": "gone" };
