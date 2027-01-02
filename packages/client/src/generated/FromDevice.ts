@@ -52,6 +52,6 @@ after: number, } | { "do": "set_folder", conversation: ConversationId, action: A
  */
 unsaved: boolean, } | { "do": "merge", conversation: ConversationId, action: ActionId, 
 /**
- * The commit and the branch the person looked at.
+ * What the difference the person looked at was between, and the branch it goes into.
  */
-commit: string, into: string, } | { "do": "seen", conversation: ConversationId, action: ActionId, n: number, };
+from: string, commit: string, into: string, } | { "do": "seen", conversation: ConversationId, action: ActionId, n: number, };

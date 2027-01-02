@@ -613,6 +613,8 @@ pub struct Publication {
     pub replaces: bool,
     /// The messages of the commits that go: the list does not show them.
     pub messages: Vec<String>,
+    /// How many commits that go have their messages left out of these.
+    pub left_out: u32,
 }
 
 /// How long a yes to a connection near the computer lasts.

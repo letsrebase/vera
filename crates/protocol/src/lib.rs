@@ -983,7 +983,8 @@ pub enum FromDevice {
     Merge {
         conversation: ConversationId,
         action: ActionId,
-        /// The commit and the branch the person looked at.
+        /// What the difference the person looked at was between, and the branch it goes into.
+        from: String,
         commit: String,
         into: String,
     },

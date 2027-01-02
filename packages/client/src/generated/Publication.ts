@@ -23,4 +23,8 @@ replaces: boolean,
 /**
  * The messages of the commits that go: the list does not show them.
  */
-messages: Array<string>, };
+messages: Array<string>, 
+/**
+ * How many commits that go have their messages left out of these.
+ */
+left_out: number, };

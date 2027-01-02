@@ -1089,9 +1089,13 @@ async fn act(db: &Database, session: Session, request: FromDevice) -> Result<(),
         FromDevice::Merge {
             conversation,
             action,
+            from,
             commit,
             into,
-        } => db.merge(me, conversation, action, (commit, into)).await,
+        } => {
+            db.merge(me, conversation, action, (from, commit, into))
+                .await
+        }
         FromDevice::WorkIn {
             conversation,
             action,

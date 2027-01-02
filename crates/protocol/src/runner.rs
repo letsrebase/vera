@@ -309,6 +309,7 @@ pub enum Order {
     },
     /// The commits of the job, up to the one the person looked at, are brought into that branch of their project.
     Merge {
+        from: String,
         commit: String,
         into: String,
     },

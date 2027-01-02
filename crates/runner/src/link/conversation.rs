@@ -931,10 +931,10 @@ impl Conversation {
                     }
                     self.look = Some(Instant::now() + Duration::from_millis(200));
                 }
-                Order::Merge { commit, into } => {
+                Order::Merge { from, commit, into } => {
                     let merged = self
                         .engine
-                        .merge(self.person, self.id, &commit, &into)
+                        .merge(self.person, self.id, (&from, &commit), &into)
                         .await;
                     // The list first: who reads the line then finds it as it says.
                     self.review_again().await;

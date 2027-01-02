@@ -201,5 +201,5 @@ export const reviewFile = (conversation: ConversationId, path: string, whole: bo
 	invoke<FileDiff | null>("review_file", { conversation, path, whole, unsaved });
 
 /** Brings the commits of the job into the branch checked out in the person's project: what came of it is a notice. */
-export const merge = (conversation: ConversationId, commit: string, into: string) =>
-	invoke<void>("merge", { conversation, commit, into });
+export const merge = (conversation: ConversationId, from: string, commit: string, into: string) =>
+	invoke<void>("merge", { conversation, from, commit, into });

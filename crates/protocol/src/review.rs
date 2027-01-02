@@ -92,6 +92,8 @@ pub struct Branch {
     pub ahead: u32,
     /// All of its commits.
     pub commits: u32,
+    /// What of the project the difference of the list starts from, when there is something to merge or publish.
+    pub from: Option<String>,
     /// The commit that is merged or published, whose changes to the project the list shows. None while the job has
     /// none, or while it cannot go.
     pub commit: Option<String>,

@@ -84,6 +84,7 @@ const REVIEW = {
 		into: "main",
 		ahead: 1,
 		commits: 1,
+		from: "9a1b2c3d",
 		commit: "4f2a9c1e",
 		squashed: false,
 		rewritten: null,
@@ -165,7 +166,9 @@ test("the commits of the copy are brought into the project when the person press
 	const page = await looking();
 	await has(page, "Le modifiche sono in una copia del progetto (ramo vera/orari-visite).");
 	await press(page, "Porta nel progetto");
-	expect(await calls(page, "merge")).toEqual([{ conversation: "c1", commit: "4f2a9c1e", into: "main" }]);
+	expect(await calls(page, "merge")).toEqual([
+		{ conversation: "c1", from: "9a1b2c3d", commit: "4f2a9c1e", into: "main" },
+	]);
 	await page.done();
 }, 30_000);
 

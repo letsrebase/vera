@@ -182,7 +182,8 @@ export function Changes({
 			merging={asked?.what === "merge"}
 			onMerge={() => {
 				const branch = loaded?.review?.branch;
-				if (branch?.commit && branch.into) ask("merge", merge(conversation, branch.commit, branch.into));
+				if (branch?.from && branch.commit && branch.into)
+					ask("merge", merge(conversation, branch.from, branch.commit, branch.into));
 			}}
 			publishing={asked?.what === "publish"}
 			onPublish={() => ask("publish", retry(conversation, say.publish))}

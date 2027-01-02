@@ -23,6 +23,10 @@ const all = words({
 		other: ["vuole usare lo strumento", "Consenti", "Non consentire"],
 		publish: ["vuole aprire una pull request", "Pubblica", "Non pubblicare"],
 		messages: plural({ one: "Messaggio del commit", other: "Messaggi dei {n} commit" }),
+		leftOut: plural({
+			one: "Qui manca il messaggio di un altro commit.",
+			other: "Qui mancano i messaggi di altri {n} commit.",
+		}),
 		on: "Sul computer",
 		reaches: "Arriva fuori dalla cartella del lavoro:",
 		once: "Il sì vale solo per questa chiamata.",
@@ -56,6 +60,10 @@ const all = words({
 		other: ["wants to use the tool", "Allow", "Don't allow"],
 		publish: ["wants to open a pull request", "Publish", "Don't publish"],
 		messages: plural({ one: "Commit message", other: "The {n} commit messages" }),
+		leftOut: plural({
+			one: "The message of one more commit is not here.",
+			other: "The messages of {n} more commits are not here.",
+		}),
 		on: "On the computer",
 		reaches: "It reaches outside the folder of the work:",
 		once: "A yes covers this call only.",
@@ -237,7 +245,8 @@ export function PermissionCard({
 					{ask.renews && <p className={look.why}>{say.renews}</p>}
 					{ask.why?.by === "publishes" && ask.why.messages.length > 0 && (
 						<details className={look.messages}>
-							<summary>{say.messages(ask.why.messages.length)}</summary>
+							<summary>{say.messages(ask.why.messages.length + ask.why.left_out)}</summary>
+							{ask.why.left_out > 0 && <p>{say.leftOut(ask.why.left_out)}</p>}
 							{ask.why.messages.map((message, at) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: two commits may say the same, and their order is kept
 								<p key={at}>{message}</p>

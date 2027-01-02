@@ -641,17 +641,18 @@ impl Device {
         answer.await.map_err(|_| Error::Closed)
     }
 
-    /// Brings the commits of the job, up to the one looked at, into that branch of the person's project, on its
-    /// computer.
+    /// Brings what was looked at, the difference from `from` to `commit`, into that branch of the person's project,
+    /// on its computer.
     pub async fn merge(
         &self,
         conversation: ConversationId,
-        commit: String,
+        (from, commit): (String, String),
         into: String,
     ) -> Result<(), Error> {
         self.act(conversation, |conversation, action| FromDevice::Merge {
             conversation,
             action,
+            from,
             commit,
             into,
         })

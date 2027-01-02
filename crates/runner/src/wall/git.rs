@@ -591,6 +591,7 @@ pub(crate) async fn branch(
     let into = ask(&repository, &["symbolic-ref", "--short", "--quiet", "HEAD"])
         .await
         .ok();
+    let from = going.map(|going| going.from.clone());
     let commit = going.map(|going| going.commit.clone());
     let count = |from: &str, to: Option<&str>| {
         let range = to.map(|to| format!("{from}..{to}"));
@@ -610,6 +611,7 @@ pub(crate) async fn branch(
             .unwrap_or_default(),
         name: kept.branch.clone(),
         into,
+        from,
         commit,
         squashed: going.is_some_and(|going| going.squashed),
         rewritten: rewritten.map(str::to_owned),
@@ -846,6 +848,8 @@ pub(crate) struct Plan {
     pub replaces: Option<String>,
     /// The messages of the commits that go with it, which the project does not show in the list.
     pub messages: Vec<String>,
+    /// How many commits that go have their messages left out of these.
+    pub left_out: u32,
     pub branch: String,
     remote: String,
     /// Where git sends it, without what signs in.
@@ -853,6 +857,9 @@ pub(crate) struct Plan {
     /// The repository on GitHub the pull request is opened on.
     pub repository: Option<String>,
 }
+
+/// The most commit messages the person is shown before publishing.
+const MESSAGES: usize = 50;
 
 /// Where the branch of the job would go, as the project is set now.
 pub(crate) async fn plan(conversation: &Path) -> Result<Plan, Error> {
@@ -882,18 +889,26 @@ pub(crate) async fn plan(conversation: &Path) -> Result<Plan, Error> {
             "log",
             "--reverse",
             "--no-show-signature",
-            "--max-count=50",
+            &format!("--max-count={MESSAGES}"),
             "--format=%B%x00",
             &range,
         ],
     )
     .await?;
-    let messages = said_in
+    let messages: Vec<String> = said_in
         .split('\0')
         .map(str::trim)
         .filter(|message| !message.is_empty())
-        .map(|message| message.chars().take(500).collect())
+        .map(|message| match message.char_indices().nth(500) {
+            Some((end, _)) => format!("{}…", &message[..end]),
+            None => message.to_owned(),
+        })
         .collect();
+    let all = ask(&repository, &["rev-list", "--count", &range]).await?;
+    let all: u32 = all
+        .parse()
+        .map_err(|_| wrong("git did not count the commits"))?;
+    let left_out = all.saturating_sub(u32::try_from(MESSAGES).unwrap_or(u32::MAX));
     let into = ask(&repository, &["symbolic-ref", "--short", "--quiet", "HEAD"])
         .await
         .ok();
@@ -941,6 +956,7 @@ pub(crate) async fn plan(conversation: &Path) -> Result<Plan, Error> {
     let address = shown(&address);
     Ok(Plan {
         messages,
+        left_out,
         commit,
         squashed,
         replaces,
@@ -965,6 +981,7 @@ pub(crate) async fn publish(
     let now = Plan {
         squashed: approved.squashed,
         messages: approved.messages.clone(),
+        left_out: approved.left_out,
         ..plan(conversation).await?
     };
     if now != *approved {

@@ -287,7 +287,11 @@ async fn a_change_is_seen_commented_brought_into_the_project_and_published() {
 
     // Brought into the project: the person's branch holds the commits.
     desk.app
-        .merge(talk, seen.commit.unwrap(), "main".into())
+        .merge(
+            talk,
+            (seen.from.unwrap(), seen.commit.unwrap()),
+            "main".into(),
+        )
         .await
         .unwrap();
     desk.until(talk, "merged", |s| {
@@ -344,6 +348,41 @@ async fn a_change_is_seen_commented_brought_into_the_project_and_published() {
     .await;
     let pushed = git(&remote.0, &["for-each-ref", "--format=%(refname)"]);
     assert!(pushed.starts_with("refs/heads/vera/"), "{pushed}");
+
+    // The person rewrites the project's history: nothing goes in, and the next words, which start one turn, come with
+    // what the agent needs to take the project in again.
+    git(
+        &computer.folder.0,
+        &["commit", "-q", "--amend", "-m", "riscritto"],
+    );
+    let now = reviewed(&desk, talk, "the list of before", |r| r.branch.is_some()).await;
+    let seen = now.branch.unwrap();
+    desk.app
+        .merge(
+            talk,
+            (seen.from.unwrap(), seen.commit.unwrap()),
+            "main".into(),
+        )
+        .await
+        .unwrap();
+    reviewed(&desk, talk, "the history said rewritten", |r| {
+        r.branch.as_ref().is_some_and(|b| b.rewritten.is_some())
+    })
+    .await;
+    desk.app.say(talk, "@@say ciao".into(), None).await.unwrap();
+    desk.until(talk, "the greeting answered", |s| s.turns() == 4)
+        .await;
+    let asked = model.asked().last().unwrap().to_string();
+    assert!(
+        asked.contains("history of the project was rewritten"),
+        "{asked}"
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(
+        desk.shown(talk).turns(),
+        4,
+        "the note starts no turn of its own"
+    );
 
     // With the computer off, the list is what was last known, and no file is read.
     computer.stop();

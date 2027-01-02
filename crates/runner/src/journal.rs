@@ -220,6 +220,16 @@ impl Journal {
         self.give(id);
     }
 
+    /// The words just written down also go with this, which has no id of its own: said again with them, never alone.
+    pub(crate) fn also_told(&mut self, told: &str) {
+        if let Some(words) = self.pending.last_mut() {
+            words.told = Some(match words.told.take() {
+                Some(before) => format!("{before}\n\n{told}"),
+                None => told.to_owned(),
+            });
+        }
+    }
+
     fn give(&mut self, id: Uuid) {
         if self.given.len() == REMEMBERED {
             self.given.pop_front();

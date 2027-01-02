@@ -239,9 +239,14 @@ pub async fn review_file(
 pub async fn merge(
     door: State<'_, Door>,
     conversation: ConversationId,
+    from: String,
     commit: String,
     into: String,
 ) -> Result<(), Problem> {
-    let done = door.device().await?.merge(conversation, commit, into).await;
+    let done = door
+        .device()
+        .await?
+        .merge(conversation, (from, commit), into)
+        .await;
     done.map_err(|error| Problem::from(&error))
 }

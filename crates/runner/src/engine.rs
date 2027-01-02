@@ -672,6 +672,9 @@ impl Engine {
         if words.is_some_and(|words| locked(&conversation.journal).given.contains(&words)) {
             return Ok(());
         }
+        // What git needs to take the project in again is the app's to say, not the person's: it goes before their words,
+        // in the turn they start.
+        let history = rewritten_history(&conversation.folder);
         // Written down before it is sent: whatever happens now, it is not lost.
         let saved = conversation.saved()?;
         self.record(&conversation, |j| {
@@ -680,7 +683,16 @@ impl Engine {
             if let Some((id, told)) = told {
                 j.told(id, told);
             }
+            if let Some(history) = &history {
+                j.also_told(history);
+            }
         })?;
+        let before = [told.map(|(_, told)| told), history.as_deref()];
+        let before = before
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let sent = match self.open(&conversation, &mut live, job).await {
             Ok((session, _)) => {
                 let at = live
@@ -688,7 +700,12 @@ impl Engine {
                     .map(|live| (live.place.root.clone(), live.place.folder.clone()));
                 match at.map(|(root, folder)| self.lay(&conversation, &root, &folder, files)) {
                     Some(Ok(pictures)) => session
-                        .words_after(told.map(|(_, told)| told), text, &pictures, how)
+                        .words_after(
+                            Some(before.as_str()).filter(|before| !before.is_empty()),
+                            text,
+                            &pictures,
+                            how,
+                        )
                         .await
                         .map_err(Error::from),
                     Some(Err(error)) => Err(error),
@@ -700,14 +717,6 @@ impl Engine {
         match sent {
             Ok(()) => {
                 if let Some(live) = &*live {
-                    // What git needs to take the project in again is the app's to say, not the person's.
-                    if let Some(note) = rewritten_history(&conversation.folder)
-                        && let Err(error) = live.session.tell(&note).await
-                    {
-                        tracing::warn!(
-                            "the agent could not be told of the project's history: {error}"
-                        );
-                    }
                     live.touched.notify_one();
                 }
                 Ok(())
@@ -1696,7 +1705,7 @@ impl Engine {
         &self,
         person: AccountId,
         conversation: ConversationId,
-        commit: &str,
+        (from, commit): (&str, &str),
         into: &str,
     ) -> Result<Result<(String, String), NotMerged>, Error> {
         let Some(found) = self.find(person, conversation)? else {
@@ -1704,10 +1713,10 @@ impl Engine {
                 "the work is not on this computer".into(),
             )));
         };
-        // Only what the list on the screen was made of: the press carries its commit.
+        // Only what the list on the screen was made of: the press carries what its difference was between.
         let shown = crate::review::Record::read(&found.folder).and_then(|record| record.going);
         Ok(match shown {
-            Some(shown) if shown.commit == commit => {
+            Some(shown) if shown.from == from && shown.commit == commit => {
                 crate::wall::merge(&found.folder, &shown, into).await
             }
             _ => Err(NotMerged::Moved),

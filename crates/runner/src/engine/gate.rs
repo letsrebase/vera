@@ -448,6 +448,7 @@ impl Engine {
                         replaces: plan.replaces.is_some(),
                         // Written by the job: nothing in them hides or turns the order they are read in.
                         messages: plan.messages.iter().map(|m| visible(m)).collect(),
+                        left_out: plan.left_out,
                     }));
                     locked(&conversation.gates)
                         .plans

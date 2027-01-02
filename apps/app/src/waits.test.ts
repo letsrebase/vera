@@ -126,6 +126,7 @@ const changes = {
 						into: "main",
 						ahead: 1,
 						commits: 1,
+						from: "9a1b2c3d",
 						commit: "4f2a9c1e",
 						squashed: false,
 						rewritten: null,

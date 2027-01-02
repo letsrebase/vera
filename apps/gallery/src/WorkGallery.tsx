@@ -232,6 +232,7 @@ const REVIEW: Listed = {
 		into: "main",
 		ahead: 2,
 		commits: 2,
+		from: "9a1b2c3d",
 		commit: "4f2a9c1e",
 		squashed: false,
 		rewritten: null,
