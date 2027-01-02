@@ -63,6 +63,10 @@ pub(crate) const ROOTS: &[&str] = &[
     "CARGO_HTTP_CAINFO",
 ];
 pub(crate) const ROOTS_FILE: &str = "roots.pem";
+/// The word to Go's library that has it read that file and not ask the system, whatever Go the module was written for.
+pub(crate) const GO_READS_ROOTS: &str = "x509sslcertoverrideplatform=1";
+/// What an agent is told of programs written in Go, which ask the system about certificates when built before 1.27.
+pub(crate) const GO_TOLD: &str = "A program written in Go (gh, terraform and others) that cannot verify a certificate here (`x509: OSStatus`) was built with a Go older than 1.27: do the same with git or curl, or tell the person it needs an update.";
 /// Apple's Python is built on a LibreSSL that reads no variable: it is told the file from inside.
 const SITE: &str = r#"import os, ssl, sys
 

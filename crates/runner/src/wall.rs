@@ -1098,6 +1098,14 @@ impl Ground {
                 let unset = |name: &&str| std::env::var_os(name).is_none();
                 let told = macos::ROOTS.iter().copied().filter(unset);
                 env.extend(told.map(|name| (name, OsString::from(&roots))));
+                // A program written in Go reads the file too when built with Go 1.27 or later: by itself when its
+                // module asks for that version, and with this when it asks for an older one. Older builds ignore it.
+                let mut godebug = std::env::var("GODEBUG").unwrap_or_default();
+                if !godebug.is_empty() {
+                    godebug.push(',');
+                }
+                godebug.push_str(macos::GO_READS_ROOTS);
+                env.push(("GODEBUG", godebug.into()));
                 for name in ["PYTHONPATH", "CURL_HOME"] {
                     if unset(&name) {
                         env.push((name, folder.into()));
@@ -1272,6 +1280,8 @@ impl Ground {
         }
         #[cfg(target_os = "macos")]
         if walled {
+            told.push(' ');
+            told.push_str(macos::GO_TOLD);
             told.push(' ');
             if job.reach.iter().any(|entry| entry == INTERNET) {
                 told.push_str(&format!(

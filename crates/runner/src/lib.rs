@@ -58,8 +58,10 @@
 //!   writes the public roots the system comes with, and those of `/etc/ssl` and of Homebrew, in a file a job reads, tells curl, git,
 //!   cargo and Python where it is, unless the person told them of another, and Apple's Python, which reads no variable,
 //!   by a `sitecustomize` of its own. No keychain is read. Not held: a root an administrator added to the computer is
-//!   not in the file; a root the system trusts only partly is trusted whole; Go programs (`gh`) ask the system and
-//!   fail. A curl built with SSH, as Homebrew's, opens `~/.ssh/known_hosts` before any transfer and ends with error 100
+//!   not in the file; a root the system trusts only partly is trusted whole; A program written in Go reads that
+//!   file too when built with Go 1.27 or later (`gh` since its releases of late 2026): the runner says so in `GODEBUG`
+//!   for those whose module asks for an older language. One built before asks the system and fails, and the agent is
+//!   told to use `git` and `curl`; `trustd` stays closed, with no setting to open it. A curl built with SSH, as Homebrew's, opens `~/.ssh/known_hosts` before any transfer and ends with error 100
 //!   when it cannot: it is shown an empty one of the runner's through `CURL_HOME`, never the person's.
 //! - **Sign-ins.** No key of a model is inside: the session is given an address of the proxy and a token that ends with
 //!   the process and asks a model, nothing else of the service. The key goes where a provider takes it, a header or

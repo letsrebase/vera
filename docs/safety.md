@@ -22,6 +22,8 @@ The conversation shows where each job connected, how much went out and came in a
 
 On Linux the question comes as a program of the job connects, and it waits. macOS cannot stop a program there to ask: the agent asks for the port, and a yes gives it another port that leads to yours, so a program that cannot be told another port does not get through. A job on a Mac can serve only on a few ports kept for it, and "this computer" includes its network addresses to the system, so others on your network can reach a server the job runs there.
 
+On a Mac a job checks certificates by a file of the system's public roots and never asks the system, which would fetch addresses a certificate names outside the wall. A program written in Go reads the file when it is built with Go 1.27 or later, as a current `gh` is; an older one fails, and the agent uses `git` or `curl` instead. A job has no sign-in of yours to GitHub or to any other site.
+
 Windows is not supported yet as a computer for agents: it has no wall. On a Linux system that cannot make the wall, every command and every write is asked, and so is each path outside the folder and each web address, and the app says why.
 
 ## What is asked

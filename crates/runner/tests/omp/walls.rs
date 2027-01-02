@@ -1539,7 +1539,17 @@ for git in /usr/bin/git /opt/homebrew/bin/git "$(found git)"; do
   try git "$git" ls-remote https://github.com/git/git.git HEAD
 done
 try cargo "$(found cargo)" search serde --limit 1
-# On macOS a Go program asks the system about certificates, which a job cannot: see the crate's table.
+# gh built with Go 1.27 or later reads the roots the runner writes; a refusal of the made-up token means the
+# certificate of the site was checked. One built with an older Go asks the system on macOS, which a job cannot.
+gh=$(found gh)
+if [ -x "$gh" ] && { [ "$(uname)" != Darwin ] || grep -aqE 'go1\.(2[7-9]|[3-9][0-9])' "$gh"; }; then
+  said=$(GH_TOKEN=made-up GH_CONFIG_DIR="${TMPDIR:-/tmp}/gh" "$gh" api repos/cli/cli/issues 2>&1)
+  case $said in
+    *"HTTP 401"*) echo "gh $gh ok" ;;
+    *) echo "gh $gh failed: $(printf %s "$said" | tail -n 3 | tr '\n' ' ')" ;;
+  esac
+fi
+# On macOS Go itself asks the system unless its toolchain is 1.27 or later: see the crate's table.
 [ "$(uname)" = Darwin ] || GOTOOLCHAIN=local GOFLAGS=-mod=mod try go "$(found go)" list -m golang.org/x/text@latest
 "#;
 
