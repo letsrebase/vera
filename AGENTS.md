@@ -8,6 +8,7 @@
 - Cards live in the team's tracker, not here. A fact a contributor needs goes in this file, in `docs/` or in the README beside the code.
 - `spikes/NN-name/` is a trial: one question, the smallest code that answers it, a README with what was measured and what stays unknown. A trial is never imported by the product.
 - `site/` is what the public and Google read about Vera. `site/privacy.html` says what the product asks of Google, keeps, sends and erases: a change to any of it changes that page, in Italian and English, in the same pull request. Every text there says only what is true today.
+- Two things are not on that page yet and get their line in the change that brings them: what a job changed (the names and counts of files, kept with the conversation; a difference somebody looks at stays a minute at most, migration 0025) goes under "Your agents and conversations", and what each request to a model used and cost goes under "Your model accounts", both in "What else the online Vera keeps".
 - `third_party/omp-rpc` is a copy of omp's own Rust client (MIT), from the tag written in its `ORIGIN`. Take a new copy when omp is updated, do not edit it.
 - Never use a self-hosted runner for this repository: anybody can open a pull request.
 
