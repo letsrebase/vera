@@ -65,7 +65,7 @@ const all = words({
 	},
 });
 
-const ELIA: Agent = { id: "a1", name: "Elia", look: { colour: "coral", character: "shell" }, space: null };
+const ELIA: Agent = { id: "a1", name: "Elia", look: { colour: "coral", character: "shell" }, space: null, reach: null };
 
 const live: Live = {
 	actions: {
