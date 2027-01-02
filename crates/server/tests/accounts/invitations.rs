@@ -465,7 +465,7 @@ async fn a_name_in_a_mail_is_no_link() {
         .await;
     let told = world
         .mail
-        .with("luca@example.com", &["got into your account"])
+        .with("luca@example.com", &["signed in to your account"])
         .await;
     assert!(!told.said.contains("evil.example.net"), "{}", told.said);
     assert!(

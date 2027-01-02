@@ -180,7 +180,7 @@ impl World {
     pub async fn numbers(&self, email: &str, verifier: &str) -> String {
         let (status, said) = self.ask_numbers(email, verifier).await;
         assert_eq!(status, 202, "{said}");
-        let mail = self.mail.with(email, &["code to get into Vera"]).await;
+        let mail = self.mail.with(email, &["code to sign in to Vera"]).await;
         mail.numbers()
     }
 

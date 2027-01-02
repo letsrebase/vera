@@ -125,7 +125,7 @@ async fn an_outside_account_takes_no_account_over_and_opens_none_uninvited() {
         .mail
         .with(
             "luca@example.com",
-            &["got into your account with your mail"],
+            &["signed in to your account with your email"],
         )
         .await;
 

@@ -25,7 +25,7 @@ impl Mail {
     pub fn numbers(&self) -> String {
         let six = |word: &&str| word.len() == 6 && word.bytes().all(|c| c.is_ascii_digit());
         let words = [
-            "is your code to get into Vera",
+            "is your code to sign in to Vera",
             "è il codice per entrare in Vera",
         ];
         let before = words
