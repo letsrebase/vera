@@ -39,12 +39,12 @@
 	display: grid;
 	gap: var(--space-1);
 }
-/* With large text the figure goes under its name before either is squeezed. */
+/* A long name wraps beside its figure, which stays on its line. */
 .parts div {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	gap: var(--space-2);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: var(--space-3);
 }
 .parts dd {
 	font-weight: var(--weight-medium);

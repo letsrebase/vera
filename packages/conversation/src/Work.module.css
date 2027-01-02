@@ -150,6 +150,8 @@
 }
 button.cost {
 	justify-self: start;
+	/* Quiet to the eye, and still a finger's width to touch. */
+	min-height: var(--button);
 	border: 0;
 	background: none;
 	cursor: pointer;

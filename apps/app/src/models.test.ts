@@ -719,7 +719,7 @@ describe("the choice of models", () => {
 		expect(await checked(page)).toBe(false);
 		await page.click(yes);
 		await announced(page, "Salvato");
-		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true }]);
+		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true, limitMicros: null }]);
 		expect(await checked(page)).toBe(true);
 		// It is the person's, not one agent's.
 		await press(page, "Ada", "[data-setting=speed] label");
@@ -747,10 +747,10 @@ describe("the choice of models", () => {
 		await press(page, "Continua a consumo");
 		await has(page, "Fai così ogni volta");
 		await has(page, "Sto ripartendo");
-		expect(await calls(page, "go_on_job")).toEqual([{ conversation: "c1", always: false }]);
+		expect(await calls(page, "go_on_job")).toEqual([{ conversation: "c1", always: false, limitMicros: null }]);
 		await press(page, "Fai così ogni volta");
 		await page.waitForFunction(() => window.core.calls.filter(([name]) => name === "go_on_job").length === 2);
-		expect((await calls(page, "go_on_job"))[1]).toEqual({ conversation: "c1", always: true });
+		expect((await calls(page, "go_on_job"))[1]).toEqual({ conversation: "c1", always: true, limitMicros: null });
 		await page.waitForFunction(() => !document.querySelector("main")?.textContent?.includes("Fai così ogni volta"));
 		await press(page, "Non ripartire", "[data-notice=account] button");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "stop"));
@@ -817,6 +817,7 @@ const STOPPED: Seeded = (() => {
 				by_use: false,
 				fault: { is: "limited", back_at: resumes },
 				paid_off: true,
+				needs_limit: false,
 			},
 		}),
 	]) as { conversations: { id: string }[] };

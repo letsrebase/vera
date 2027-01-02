@@ -149,8 +149,7 @@ function Parts({ rows, byUse }: { rows: readonly UseRow[]; byUse: boolean }) {
 	const say = useWords(all);
 	const money = useMoney();
 	const percent = usePercent();
-	const of = (row: UseRow) =>
-		byUse ? row.cost_micros - row.cache_write_micros : row.tokens - row.cache_write_tokens;
+	const of = (row: UseRow) => (byUse ? row.cost_micros - row.cache_write_micros : row.tokens - row.cache_write_tokens);
 	const parts = [
 		...PURPOSES.map((purpose) => ({
 			key: purpose,
@@ -263,7 +262,12 @@ export function UsePage() {
 
 	const now = use.rows.filter((row) => row.month === use.month);
 	const paid = now.filter((row) => row.by_use);
-	const plans = accounts.filter((account) => account.plan);
+	// One that cannot answer now is listed where accounts are seen to: here only if it was used.
+	const plans = accounts.filter(
+		(account) =>
+			account.plan &&
+			(account.state === "ok" || account.state === "limited" || now.some((row) => row.account === account.id)),
+	);
 	const spent = use.limit?.spent_micros ?? total(paid, (row) => row.cost_micros);
 	const tokens = total(now, (row) => row.tokens);
 	const paidAccounts = [...new Map(paid.map((row) => [row.account, row.name]))];
@@ -326,7 +330,7 @@ export function UsePage() {
 					{plans.map((account) => (
 						<article key={account.id} aria-label={account.label ?? account.name} className={look.card}>
 							<h4>{account.label ? `${account.name}, ${account.label}` : account.name}</h4>
-							<Windows account={account.id} />
+							{(account.state === "ok" || account.state === "limited") && <Windows account={account.id} />}
 							<Parts rows={now.filter((row) => row.account === account.id)} byUse={false} />
 						</article>
 					))}

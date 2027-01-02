@@ -57,6 +57,9 @@
 		choices: {},
 		/* Nothing for a person who has not both a plan and an account paid by use. */
 		paidGoesOn: null,
+		/* The limit in money, `{ micros, spent_micros, reached }`, and what was used. */
+		limit: null,
+		use: null,
 		usage: {},
 		plans: [],
 		signIns: [],
@@ -116,7 +119,12 @@
 			offered: state.offered,
 			unlisted: false,
 			paid_goes_on: state.paidGoesOn,
+			limit_micros: state.limit?.micros ?? null,
 		};
+	};
+	const setLimit = (micros) => {
+		state.limit = micros === null ? null : { micros, spent_micros: state.limit?.spent_micros ?? 0, reached: false };
+		save();
 	};
 	const listing = () => ({
 		account: state.account,
@@ -567,9 +575,22 @@
 			save();
 			return choicesOf(agent);
 		},
-		go_on_job: () => {},
+		go_on_job: ({ limitMicros }) => {
+			if (limitMicros) setLimit(limitMicros);
+		},
+		set_spend_limit: ({ micros }) => setLimit(micros),
+		model_use: ({ conversation, agent }) => ({
+			month: "2027-01",
+			limit: state.limit,
+			agents: [],
+			costly: [],
+			rows: [],
+			...state.use,
+			...(conversation || agent ? { agents: [], costly: [] } : {}),
+		}),
 		stop_paying: () => {},
-		set_paid_goes_on: ({ on }) => {
+		set_paid_goes_on: ({ on, limitMicros }) => {
+			if (limitMicros) setLimit(limitMicros);
 			state.paidGoesOn = on;
 			save();
 			return choicesOf(null);

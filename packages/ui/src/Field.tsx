@@ -85,6 +85,9 @@ export function Field({
 	);
 }
 
+/** The sign of the currency the providers charge in: the same in both languages. */
+const DOLLAR = "$";
+
 /**
  * An amount in dollars, which is what the providers charge in, written in the row of what it is for, and the button
  * that says what is done with it. It is given and taken in millionths of a dollar.
@@ -119,7 +122,7 @@ export function Amount({
 				if (micros > 0 && dollars <= 100_000) onSet(micros);
 			}}
 		>
-			<span aria-hidden="true">$</span>
+			<span aria-hidden="true">{DOLLAR}</span>
 			<Field
 				label={label}
 				value={typed}

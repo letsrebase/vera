@@ -347,6 +347,7 @@ Settings are a place, not a panel (2 January 2027). They take the window: a colu
 | Page | What it does |
 | -- | -- |
 | Models | One page (2 January 2027): the accounts connected, with what is left and when it starts again; another to connect; three profiles (fast, balanced, best); then, opening in the same page, each kind of work with its model and the reserves used when a limit is reached, and under "More" what is decided once: going on paying by use and the subscription in teams. With a subscription and an account paid by use, one switch, off until turned on, lets that account go on when the subscriptions cannot: without it a profile never takes it. Accounts show their limits and when they restart |
+| Use and cost | What each subscription has left and what it was used for; what is paid by use in money, with the monthly limit; by agent and by month ([Plan and spending](#plan-and-spending)) |
 | Connectors | Every service with its accounts, the agents that may use it and one of three permissions. An expired access comes first and is marked in the list. New services start read only, for one agent |
 | Memory | Subjects as circles sized by how much is known, facts with their source and date, corrected in place or forgotten with undo. Two facts that disagree become one question |
 | Skills | Instructions in plain words, who uses them, where they come from. A change made by an agent is shown and can be undone |
@@ -550,7 +551,7 @@ A project shows three groups: to start, in progress, for you. On the phone "for 
 | Connection back | Everything waiting is sent, then one summary of what happened meanwhile. A confirmation counts only for the exact content the person saw: if it changed, expired or was answered elsewhere, it is not used and the question comes back with only the difference |
 | Slow connection | The conversation is there at once from the local copy. After a few seconds the agent says that the answer is on its way |
 | A model does not answer | One line says which model stopped and which reserve took over, and another when it returns |
-| Spending limit | Only for work paid by use. That work continues on the person's subscription if there is one, otherwise it stops and asks: raise the limit with the fingerprint, or stay stopped. Work on a subscription is never stopped by it. Nothing done is lost, and deadlines still arrive |
+| Spending limit | Only for work paid by use. That work continues on the person's subscription if there is one, otherwise it stops and asks: raise the limit (with the fingerprint, not built yet), or stay stopped. Work on a subscription is never stopped by it. Nothing done is lost, and deadlines still arrive |
 | Subscription paused | The reserve chosen for that kind of work takes over. If it is paid by use, the limit in money applies from there. A reserve paid by use is there only if the person chose it. With no reserve, the work waits and resumes by itself when the subscription restarts, at the time shown, on the card in the conversation and in place of its state in the list, and the words written meanwhile go with it. Waiting is the default and asks for nothing. The card offers, all quietly, not to restart, to choose another model and, when such an account exists, to go on paid by use for this job, then to do so every time. A yes is shown where it holds and can be taken back, and turning the switch off takes back every one. It restarts by itself only at an hour the provider stated, not sooner than a few minutes and only a few times in a row |
 | A piece of work that fails | What was tried and when, what is safe, the deadline, and a way to continue |
 | Answered from another device | The request closes by itself and says where it was answered |
@@ -566,9 +567,17 @@ Two things are kept apart and never added together.
 | How the work is paid | What is shown | What can stop it |
 | -- | -- | -- |
 | Subscription | The share of the window used, and when it restarts. No euros, not even an estimate | Only the provider's window |
-| By use: an API key, or the included usage | Euros spent, forecast, most expensive pieces of work | The limit in money, for the month, for a person in a team, for a card |
+| By use: an API key, or the included usage | Money spent, what it went on, most expensive pieces of work | The limit in money, for the month |
 
-One page shows both. A cost or a limit in euros never appears on a conversation, a card or a repeated piece of work that runs on a subscription. Cloud computers are paid by use, so they count in the limit. A team sees the same for each person, with a limit for each that counts only the use the team pays for.
+One page of the settings, Use and cost, shows both: the subscriptions with their windows, what is paid by use with the limit in its row, then by agent, the costliest work and the months before. A conversation has it one tap away, on the quiet line that says how a turn was paid, with what that conversation used and its agent this month. Money is shown in dollars, which is what the providers charge in (2 January 2027).
+
+What it went on is said in words: the chat with the agent, jobs, checking permissions, the agent's helpers, and keeping the conversation ready for the next request. The parts add up.
+
+The limit is one amount a month, for what is paid by use only. The person is told once when most of it is spent. At the limit that work goes on with a subscription if the chain has one, and otherwise stops and asks: raise it, or leave it stopped. An account paid by use takes over by itself only when a limit exists: the yes that lets it (the switch in Models, or the card of a job that waits) asks for the amount in the same row, filled in at $10. What the person put in a chain by hand is used with or without a limit, and counted. Removing the limit takes every such yes back.
+
+Not built yet: the fingerprint to raise a limit, a forecast, limits for a person in a team and for a card, and cloud computers in the count.
+
+A cost or a limit in money never appears on a conversation, a card or a repeated piece of work that runs on a subscription. Cloud computers are paid by use, so they count in the limit. A team sees the same for each person, with a limit for each that counts only the use the team pays for.
 
 ## Tab completion
 

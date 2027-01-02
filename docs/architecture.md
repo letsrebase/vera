@@ -242,7 +242,7 @@ Everything macOS shows because of Vera says "Vera" and why, and one background i
 
 ### Reserves
 
-A model account paid by use is never a reserve by itself. The choice of models and reserves by kind of work is being built.
+A model account paid by use is a reserve by itself only after a yes that comes with a monthly limit in money. The server writes every model request before it leaves (`model_use`), holding the most it may cost against the limit under a lock on the person's limit row, and closes it with the usage read from the answer as it passes. A limit that is used up is a fault of every account paid by use, like a plan's limit with the first of the next month as its hour: chains pass to a subscription, and a job with none waits. [Safety](safety.md#money) says how far over a limit can go. The choice of models and reserves by kind of work is being built.
 
 ## Team rules
 

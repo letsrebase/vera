@@ -148,6 +148,11 @@ const STATES: Record<string, State> = {
 		go: (page) => settings(page),
 		mark: "main article [data-wait]",
 	},
+	"the use being counted": {
+		seed: { state: models(), silent: ["model_use"] },
+		go: (page) => settings(page, "Consumi e costi"),
+		mark: "main [data-of=rows]",
+	},
 	"a connection being started": {
 		seed: { state: models({ signIns: [] }), slow: { start_model_sign_in: 60_000 } },
 		go: connect,
@@ -432,6 +437,12 @@ const FAILURES: Record<string, Failing> = {
 		go: (page) => settings(page),
 		mark: "main article [data-wait]",
 		says: "",
+	},
+	"the use": {
+		seed: failing(models(), "model_use", "offline"),
+		go: (page) => settings(page, "Consumi e costi"),
+		mark: "main [data-of]",
+		says: "connessione",
 	},
 	"a connection to a provider": {
 		seed: failing(models({ signIns: [] }), "start_model_sign_in", "offline"),

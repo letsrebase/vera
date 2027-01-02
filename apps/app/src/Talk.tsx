@@ -63,7 +63,7 @@ import {
 	Waiting,
 	words,
 } from "@vera/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./Composer";
 import type { Drafts } from "./drafts";
 import { Failed } from "./Failed";
@@ -232,6 +232,7 @@ export function Talk({
 	const [notOpened, setNotOpened] = useState(false);
 	const [decided, setDecided] = useState(false);
 	const [using, setUsing] = useState(false);
+	const openUse = useCallback(() => setUsing(true), []);
 
 	/** How many times the person asked for it again, when it was long in coming. */
 	const [tries, setTries] = useState(0);
@@ -409,7 +410,7 @@ export function Talk({
 		offline,
 		yours,
 		openModels: onModels,
-		openUse: () => setUsing(true),
+		openUse,
 		resumesAt: listed?.resumes_at ?? null,
 		newFolder,
 	});
@@ -685,12 +686,7 @@ export function Talk({
 							)}
 						</div>
 						<Decided open={decided} onClose={() => setDecided(false)} work={work} />
-						<UseOf
-							open={using}
-							onClose={() => setUsing(false)}
-							conversation={id}
-							agent={listed?.agent ?? null}
-						/>
+						<UseOf open={using} onClose={() => setUsing(false)} conversation={id} agent={listed?.agent ?? null} />
 					</div>
 				</StatusContext>
 			</LiveContext>

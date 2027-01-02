@@ -1,7 +1,5 @@
 import type { Notice, SpaceId, Work } from "@vera/client";
-import { Button, Icon, Panel, plural, useFormats, useWaiting, useWords, Waiting, words,
-	Amount,
-} from "@vera/ui";
+import { Amount, Button, Icon, Panel, plural, useFormats, useWaiting, useWords, Waiting, words } from "@vera/ui";
 import { useContext, useState } from "react";
 import { type Live, LiveContext } from "./context";
 import { called, useRestarts } from "./providers";
@@ -457,18 +455,17 @@ function AccountCard({ notice, live }: { notice: Extract<Notice, { notice: "acco
 									() => act("stop", live?.actions.stopWaiting()),
 									"stop",
 								)}
-							{open && fault.is === "spent" && button(say.raise, () => setAmount("raise"))}
+							{open && fault.is === "spent" && amount !== "raise" && button(say.raise, () => setAmount("raise"))}
 							{open && button(say.another, () => live?.openModels())}
 							{open &&
 								paid_off &&
 								!offered &&
+								amount !== "go" &&
 								button(
 									say.goOn,
 									// With no limit yet the yes sets one, asked here first.
 									() =>
-										needs_limit
-											? setAmount("go")
-											: act("go", live?.actions.goOnPaid(false), () => setOffered(true)),
+										needs_limit ? setAmount("go") : act("go", live?.actions.goOnPaid(false), () => setOffered(true)),
 									"go",
 								)}
 							{offered &&
