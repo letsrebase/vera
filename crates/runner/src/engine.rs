@@ -945,7 +945,7 @@ impl Engine {
             tracing::warn!("{}: what was saved: {error}", conversation.id.0);
         }
         let journal = locked(&conversation.journal);
-        let unwritten = !journal.pending.is_empty();
+        let unwritten = journal.pending.iter().any(|words| !words.saved);
         let at_work = journal.at_work();
         drop(journal);
         at_work || unwritten && conversation.may_write()
@@ -1799,9 +1799,12 @@ impl Engine {
                 Written::Said(_) => {}
             }
         }
+        // Words omp holds that no model answered: the person is told they are read, so the model is given them.
+        let unasked = saved.answered < saved.words.len();
         self.record(conversation, |j| {
             if read.is_some() {
                 j.held(&saved);
+                j.taken(&saved);
                 // What the lost process had taken in and not saved, it has lost.
                 j.pending.iter_mut().for_each(|w| w.heard = false);
             }
@@ -1833,7 +1836,7 @@ impl Engine {
             }
         })?;
         let (session, _) = self.open(conversation, live, &journal.job).await?;
-        let told = journal.working && saved.spoken;
+        let told = (journal.working || unasked) && saved.spoken;
         if told {
             session
                 .tell(&cut_off(&saved.cut, &journal.helpers, journal.waiting))
@@ -2190,5 +2193,83 @@ mod tests {
             "left behind by a computer that leaves: {made:?}"
         );
         std::fs::remove_dir_all(data).unwrap();
+    }
+
+    /// The runner and omp killed after omp saved words and before the model was asked for them: the person is told
+    /// they are read, since omp holds them, so the model has to be given them at the next start. Also when the runner
+    /// had already looked at what omp saved.
+    #[tokio::test]
+    async fn words_omp_saved_and_no_model_was_asked_for_are_given_to_it_at_the_next_start() {
+        let Some(omp) = std::env::var_os("VERA_OMP") else {
+            return;
+        };
+        for looked in [false, true] {
+            let model = model::Model::start().await;
+            let temporary = std::env::temp_dir().canonicalize().unwrap();
+            let data = temporary.join(format!("vera-unasked-{}", Uuid::new_v4()));
+            let folder = data.with_extension("job");
+            std::fs::create_dir_all(&folder).unwrap();
+            let job = Job {
+                folder: folder.clone(),
+                settings: None,
+                models: Some(model.listing()),
+                model: Some("scripted/scripted".into()),
+                chains: Default::default(),
+                tools: Vec::new(),
+                reach: Vec::new(),
+                branch: None,
+                in_place: false,
+                project: None,
+                shared: false,
+                approval: Approval::Always,
+            };
+            let config = Config {
+                omp: omp.clone().into(),
+                data: data.clone(),
+                idle: Duration::from_secs(60),
+                walls: crate::Walls::Off,
+            };
+            let (engine, mut heard) = Engine::start(config.clone()).await.unwrap();
+            let (person, id) = (AccountId::new(), ConversationId::new());
+            engine.say(person, id, &job, "@@say uno").await.unwrap();
+            settled(&mut heard).await;
+            let kept = engine.find(person, id).unwrap().unwrap().folder.clone();
+            engine.shutdown().await;
+
+            // As the two leave the disk: the words in the journal and in what omp saved, with nothing after them.
+            let mut journal = Journal::read(&kept).unwrap();
+            journal.said("@@say due", "@@say due", &Saved::default(), None, &[]);
+            journal.write(&kept).unwrap();
+            let file = std::fs::read_dir(kept.join("session"))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| path.extension().is_some_and(|x| x == "jsonl"))
+                .unwrap();
+            let mut session = std::fs::read_to_string(&file).unwrap();
+            let last: serde_json::Value =
+                serde_json::from_str(session.lines().last().unwrap()).unwrap();
+            let words = serde_json::json!({ "type": "message", "id": "f00d0001", "parentId": last["id"],
+                "timestamp": last["timestamp"], "message": { "role": "user", "attribution": "user",
+                "content": [{ "type": "text", "text": "@@say due" }], "timestamp": 0 } });
+            session.push_str(&format!("{words}\n"));
+            std::fs::write(&file, session).unwrap();
+
+            let before = model.asked().len();
+            let (engine, mut heard) = Engine::start_held(config).await.unwrap();
+            if looked {
+                engine.is_idle(person, id).await.unwrap();
+            }
+            engine.take_up_left(person, id, None).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(30), settled(&mut heard))
+                .await
+                .unwrap_or_else(|_| panic!("never asked, looked at first: {looked}"));
+            let asked = model.asked();
+            assert!(asked.len() > before);
+            let messages = asked.last().unwrap()["messages"].to_string();
+            assert_eq!(messages.matches("@@say due").count(), 1, "{messages}");
+            engine.shutdown().await;
+            std::fs::remove_dir_all(data).unwrap();
+            std::fs::remove_dir_all(folder).unwrap();
+        }
     }
 }

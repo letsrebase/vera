@@ -405,23 +405,35 @@ async fn run(lasts: Duration) {
     let mut tally = Tally::default();
     for (at, &talk) in talks.iter().enumerate() {
         let page = stored(&t, luca, talk).await;
-        let saved = vera_omp::saved(
-            &computer
-                .data
-                .0
-                .join("people")
-                .join(luca.0.to_string())
-                .join("conversations")
-                .join(talk.0.to_string())
-                .join("session"),
-        )
-        .unwrap();
+        let session = computer
+            .data
+            .0
+            .join("people")
+            .join(luca.0.to_string())
+            .join("conversations")
+            .join(talk.0.to_string())
+            .join("session");
+        let saved = vera_omp::saved(&session).unwrap();
         let words = Words {
             sent: &sent,
             taken_back: &back,
             read: &read,
         };
+        let told_before = tally.untrue;
         tally.check(&mut admin, talk, &page, &saved, &words).await;
+        // What omp holds of a conversation that was told something untrue: whether the words were answered, and how
+        // the turn that took them in ended.
+        if tally.untrue > told_before {
+            for file in std::fs::read_dir(&session).unwrap() {
+                let text = std::fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                for line in text.lines().filter(|l| l.contains("message\"")) {
+                    eprintln!(
+                        "FAULTS saved {}",
+                        line.chars().take(400).collect::<String>()
+                    );
+                }
+            }
+        }
         // Each command a message asked for ran once at most.
         let written = std::fs::read_to_string(computer.folder.0.join(format!("log{at}.txt")))
             .unwrap_or_default();

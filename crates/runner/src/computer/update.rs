@@ -237,7 +237,9 @@ pub async fn trial(new: &Path, data: &Data, version: &str, within: Duration) -> 
     #[cfg(unix)]
     command.process_group(0);
     // Dropped with the trial, however it ends: given up in the middle, all it started ends too.
-    let mut child = Tried(command.spawn().map_err(|_| Error::Silent)?);
+    let started = command.spawn();
+    let mut child =
+        Tried(started.map_err(|error| Error::Prepare(format!("it did not start: {error}")))?);
     let Some(out) = child.0.stdout.take() else {
         return Err(Error::Silent);
     };
@@ -672,20 +674,43 @@ mod tests {
         std::fs::remove_dir_all(data.0).unwrap();
     }
 
+    /// A program of a few lines of shell. Another process writes it: the tests beside this one start processes, and
+    /// one of them, forked while this process held the file open to write it, would have it still "busy" when it is
+    /// started.
+    #[cfg(unix)]
+    fn script(folder: &Path, name: &str, lines: &str) -> PathBuf {
+        use std::io::Write;
+        let file = folder.join(name);
+        let mut writer = std::process::Command::new("sh")
+            .args(["-c", "cat > \"$0\""])
+            .arg(&file)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let text = format!("#!/bin/sh\n{lines}\n");
+        writer
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
+        assert!(writer.wait().unwrap().success());
+        omp::executable(&file).unwrap();
+        file
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn a_trial_given_up_in_the_middle_ends_all_it_started() {
         let folder = scratch("cancel");
         let data = Data(folder.clone());
         let (started, left) = (folder.join("started"), folder.join("left"));
-        let program = folder.join("hung");
-        let script = format!(
-            "#!/bin/sh\nsh -c 'sleep 3; echo still > {}' &\n: > {}\nwait\n",
+        let lines = format!(
+            "sh -c 'sleep 3; echo still > {}' &\n: > {}\nwait",
             left.display(),
             started.display()
         );
-        std::fs::write(&program, script).unwrap();
-        omp::executable(&program).unwrap();
+        let program = script(&folder, "hung", &lines);
         tokio::select! {
             ended = trial(&program, &data, "9.0.0", Duration::from_secs(60)) => panic!("{ended:?}"),
             () = async {
@@ -704,12 +729,7 @@ mod tests {
     async fn a_new_runner_that_does_not_report_is_ended_with_all_it_started() {
         let folder = scratch("trial");
         let data = Data(folder.clone());
-        let program = |name: &str, script: &str| {
-            let file = folder.join(name);
-            std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-            omp::executable(&file).unwrap();
-            file
-        };
+        let program = |name: &str, lines: &str| script(&folder, name, lines);
         let good = program("good", "echo reported 9.0.0");
         trial(&good, &data, "9.0.0", Duration::from_secs(30))
             .await

@@ -79,6 +79,9 @@ pub(crate) struct Words {
     before: usize,
     /// The agent took them in. It saves them with its first answer.
     pub heard: bool,
+    /// omp was seen to hold them, with nothing of a model after them yet.
+    #[serde(default)]
+    pub saved: bool,
     /// Theirs, when whoever said them gave them one.
     #[serde(default)]
     pub id: Option<Uuid>,
@@ -202,6 +205,7 @@ impl Journal {
             text: text.to_owned(),
             before,
             heard: false,
+            saved: false,
             id,
             files: files.to_vec(),
             told: None,
@@ -291,9 +295,23 @@ impl Journal {
 
     /// Lets go of what the conversation holds: from here on omp keeps it.
     pub(crate) fn held(&mut self, saved: &Saved) {
+        let among =
+            |words: &[String], w: &Words| words.iter().filter(|s| **s == w.text).count() > w.before;
+        // One omp holds was taken in. It stays here until a model has answered it: a process lost before that
+        // leaves it saved and never asked for, and this is what has it taken up.
+        for words in &mut self.pending {
+            words.saved |= among(&saved.words, words);
+            words.heard |= words.saved;
+        }
+        let answered = saved.answered.min(saved.words.len());
+        self.pending.retain(|w| !among(&saved.words[..answered], w));
+        self.notes.retain(|n| !saved.notes.contains(&n.id));
+    }
+
+    /// Lets go of all that omp holds, answered or not: what is said to it again is not to be any of these.
+    pub(crate) fn taken(&mut self, saved: &Saved) {
         self.pending
             .retain(|w| saved.words.iter().filter(|s| **s == w.text).count() <= w.before);
-        self.notes.retain(|n| !saved.notes.contains(&n.id));
     }
 
     pub(crate) fn read(folder: &Path) -> io::Result<Self> {
@@ -343,6 +361,7 @@ mod tests {
         // omp has saved the first, which still waits here to be marked.
         let saved = Saved {
             words: vec!["ok".into()],
+            answered: 1,
             ..Saved::default()
         };
         journal.said("ok", "ok", &saved, None, &[]);
