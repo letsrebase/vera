@@ -14,7 +14,8 @@
 //!   the conversation. Nothing else of the home. Written: the folder of the job, the conversation's own session, caches
 //!   and home, and a temporary folder of its own.
 //! - **Network.** One proxy of the runner for each process, which lets through what [`Job::reach`] says: by default
-//!   [`INTERNET`], the whole internet, unasked; or a list of addresses. Never unasked: this computer, the address the
+//!   [`INTERNET`], the whole internet, unasked; or a list of addresses, which an agent's person can set
+//!   in the app: it holds from the moment it changes, and what was open is closed. Never unasked: this computer, the address the
 //!   server sees it at included, the networks it is on or reaches through another interface than the internet, private,
 //!   link local, unique local, shared (an overlay as Tailscale too), multicast and cloud metadata addresses, names that
 //!   answer with any of them, and the ports of mail (25, 465, 587). With the internet open these are asked of the person
@@ -27,7 +28,7 @@
 //!   from sending, which any port can. Only what goes through the proxy gets out: a program that asks none (`ssh`,
 //!   `psql`) is told to with a proxy command, or reaches nothing.
 //!   [`Event::Connected`] says where the job connected or tried to, port and bytes each way, never what, after each turn
-//!   and every half minute; every name asked for is in it before it is looked up, since a name alone carries what is
+//!   and every half minute, with whether it was refused; every name asked for is in it before it is looked up, since a name alone carries what is
 //!   written in it to whoever answers for it. A process tries at most 1000 places: what is over is not looked up. Model
 //!   services are not in it. The lists of providers omp asks for at start
 //!   are switched off for those the job does not use, and its catalogue of models is refused.

@@ -20,8 +20,8 @@ use uuid::Uuid;
 use vera_protocol::{
     APP_SCHEME, Account, AccountId, AgentId, Approve, Approved, AskNumbers, Code, Codes,
     ComputerId, DeviceKind, DeviceSession, Enter, Entered, Exchange, Invitation, JoinAsking,
-    JoinCode, Joined, Left, Look, Made, NewAgent, NewLook, NewSession, Page, Passkey, Permissions,
-    Proof, Rule, RuleId, SessionId, System, Unshare, WaysIn,
+    JoinCode, Joined, Left, Look, Made, NewAgent, NewLook, NewReach, NewSession, Page, Passkey,
+    Permissions, Proof, Rule, RuleId, SessionId, System, Unshare, WaysIn,
 };
 #[cfg(unix)]
 use vera_protocol::{EnterAsOwner, Owner as Person};
@@ -1326,6 +1326,17 @@ impl Gate {
     pub async fn change_look(&self, agent: AgentId, look: Look) -> Result<(), Failure> {
         let path = format!("/api/agents/{}/look", agent.0);
         self.done(Method::PUT, &path, Some(&NewLook { look })).await
+    }
+
+    /// Narrows the jobs of an agent to these addresses, or with nothing opens the internet to them again.
+    pub async fn change_reach(
+        &self,
+        agent: AgentId,
+        reach: Option<Vec<String>>,
+    ) -> Result<(), Failure> {
+        let path = format!("/api/agents/{}/reach", agent.0);
+        self.done(Method::PUT, &path, Some(&NewReach { reach }))
+            .await
     }
 
     /// A page of the server of this session, in the app's language and theme.

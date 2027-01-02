@@ -21,7 +21,7 @@ use crate::models::Held;
 use folder::{Entry, Folder, of};
 use git::Copy;
 pub(crate) use proxy::NETWORK;
-use proxy::{Asks, Gate, Listener, Log, Proxy};
+use proxy::{Allowing, Asks, Gate, Listener, Log, Proxy};
 pub use rules::INTERNET;
 use rules::{Ours, Rules, Seen};
 use serde::{Deserialize, Serialize};
@@ -221,6 +221,8 @@ pub(crate) struct Place {
     /// What the job asks to reach, and where it connected.
     asks: Arc<Asks>,
     log: Arc<Log>,
+    /// What the job may reach, which the proxy reads.
+    allowing: Arc<Allowing>,
     /// Others write in the conversation: a yes lasts for the turn it was asked in.
     shared: bool,
     asked: Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
@@ -379,6 +381,14 @@ impl Place {
     /// The answer to one of those. Whether the id was one of them.
     pub(crate) fn decide(&self, id: &str, decision: Decision) -> bool {
         self.asks.decide(id, decision != Decision::Deny)
+    }
+
+    /// Holds the job to these addresses from now on, also what it has open, and gives the asks that are taken back with
+    /// it.
+    pub(crate) fn narrow(&self, reach: &[String]) -> Result<Vec<String>, Error> {
+        let rules = Rules::read(reach).map_err(wrong)?;
+        self.allowing.replace(rules.beside(&self.allowing.now()));
+        Ok(self.asks.over(true))
     }
 
     /// Forgets the yeses given on networks the computer has left, and closes what they opened.
@@ -1123,6 +1133,19 @@ impl Ground {
                 told.push(' ');
             }
             told.push_str(REACHED);
+            if !job.reach.iter().any(|entry| entry == INTERNET) {
+                // A long list is a long read for every process: the agent learns the rest by being refused.
+                let named: Vec<_> = job.reach.iter().take(20).map(String::as_str).collect();
+                let more = if job.reach.len() > named.len() {
+                    " and others"
+                } else {
+                    ""
+                };
+                told.push_str(&format!(
+                    " This job connects only to the addresses its person chose for you ({}{more}). Every other is refused and nobody is asked: do not look for a way round, say what you could not reach.",
+                    if named.is_empty() { "none".to_owned() } else { named.join(", ") }
+                ));
+            }
             if !veras.is_empty() {
                 let ports: Vec<_> = veras.iter().map(u16::to_string).collect();
                 told.push_str(&format!(
@@ -1178,11 +1201,12 @@ impl Ground {
         }
         let (asks, asked) = Asks::new();
         let log = Arc::new(Log::default());
+        let allowing = Allowing::new(rules);
         let proxy = proxy::serve(
             listener,
             Gate {
                 token,
-                rules,
+                rules: allowing.clone(),
                 asks: asks.clone(),
                 log: log.clone(),
                 routes,
@@ -1221,6 +1245,7 @@ impl Ground {
             proxy,
             asks,
             log,
+            allowing,
             shared: job.shared,
             asked: Mutex::new(Some(asked)),
             made: made.keep(),

@@ -10,4 +10,8 @@ export type Agent = { id: AgentId, name: string, look: Look,
 /**
  * The space it belongs to. Nothing when it is the person's own.
  */
-space: SpaceId | null, };
+space: SpaceId | null, 
+/**
+ * The only addresses its jobs connect to. Nothing for anywhere on the internet.
+ */
+reach: Array<string> | null, };

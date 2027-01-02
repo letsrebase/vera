@@ -262,6 +262,11 @@ impl Conversations {
                 }
             }
             ToRunner::Give { hold } => self.held(hold),
+            ToRunner::Reach {
+                conversation,
+                lease,
+                reach,
+            } => self.tell(conversation, In::Reach { lease, reach }),
             ToRunner::Folder {
                 conversation,
                 lease,

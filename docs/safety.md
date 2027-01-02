@@ -10,12 +10,14 @@ On macOS (Seatbelt) and Linux (bubblewrap) every process of a job runs behind a 
 |---|---|
 | Reads | The system's programs and libraries, the programs on your `PATH` and in the usual toolchain folders of your home, the folder of the job, folders you chose to share. Not the rest of your files; on macOS it can still ask for their names, sizes and dates |
 | Writes | The folder of the job, and its own session, cache and temporary folders |
-| Internet | Open by default. The ports of mail are asked |
+| Internet | Open by default. The ports of mail are asked. An agent you narrowed to a list of addresses reaches only those, and nothing is asked |
 | This computer and its local network | Asked first in Auto and Ask. Yolo opens them without asking and records it: other programs on this computer and the devices of the network, not the ports of mail |
 | Vera's own server and services on this computer | Never, in any mode and with any yes |
 | A git project | The job works on a copy made from the last commit, and its commits come back on a branch. It can read the whole history of the repository, stashes and other branches too |
 
 By default an agent works in `~/Vera`. A folder of yours is opened to it only by your choice on that computer; in a folder that is not a git project, it works on the files themselves. An agent may propose one of the folders you share, by name, with a card: it moves there only on your yes. A page it reads could make it propose one of your shared folders, which you then see and refuse or allow; it cannot make up a card for a folder you did not share or name.
+
+The conversation shows where each job connected, how much went out and came in and what was refused, never the content. A list holds through the job's proxy, the only way out behind the wall. It does not narrow what a model provider reads on its own servers, and an address on the list is trusted whole. On a computer with no wall the list is not a wall either: each command and web address is asked.
 
 Windows is not supported yet as a computer for agents: it has no wall. On a Linux system that cannot make the wall, every command and every write is asked, and so is each path outside the folder and each web address, and the app says why.
 

@@ -258,6 +258,7 @@ impl Stand {
         world.agents.push(Agent {
             id,
             name: "Mattia".into(),
+            reach: None,
             look: Look {
                 colour: Colour::Blue,
                 figure: Figure::Character(Character::Pebble),

@@ -13,6 +13,8 @@ pub struct Agent {
     pub look: Look,
     /// The space it belongs to. Nothing when it is the person's own.
     pub space: Option<SpaceId>,
+    /// The only addresses its jobs connect to. Nothing for anywhere on the internet.
+    pub reach: Option<Vec<String>>,
 }
 
 /// A look this program cannot draw, of an older one or of a newer one, is the one of an agent nobody chose for.
@@ -24,6 +26,8 @@ impl<'de> Deserialize<'de> for Agent {
             name: String,
             look: serde_json::Value,
             space: Option<SpaceId>,
+            #[serde(default)]
+            reach: Option<Vec<String>>,
         }
         let sent = Sent::deserialize(from)?;
         Ok(Self {
@@ -31,6 +35,7 @@ impl<'de> Deserialize<'de> for Agent {
             name: sent.name,
             look: Look::deserialize(sent.look).unwrap_or_else(|_| Look::of(sent.id)),
             space: sent.space,
+            reach: sent.reach,
         })
     }
 }
@@ -186,6 +191,9 @@ pub struct Traffic {
     pub sent: u64,
     #[ts(type = "number")]
     pub received: u64,
+    /// A try to connect there was refused since this was last said.
+    #[serde(default)]
+    pub refused: bool,
 }
 
 /// A place in the folder of a job that the runner could not check.

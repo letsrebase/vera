@@ -3,4 +3,8 @@
 /**
  * A place a job connected to, and the bytes that went each way.
  */
-export type Traffic = { host: string, port: number, sent: number, received: number, };
+export type Traffic = { host: string, port: number, sent: number, received: number, 
+/**
+ * A try to connect there was refused since this was last said.
+ */
+refused: boolean, };

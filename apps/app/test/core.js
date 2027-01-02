@@ -231,6 +231,21 @@
 		about: () => ({ version: "0.0.0", protocol: 1 }),
 		permissions: () => state.permissions ?? { mode: "auto" },
 		rules: () => state.rules ?? [],
+		/* As the core takes one address of an agent's list, enough of it for the screens. */
+		reach_address: ({ written }) => {
+			const host = written
+				.trim()
+				.toLowerCase()
+				.replace(/^https?:\/\//, "")
+				.split("/")[0];
+			return /^[a-z0-9*_-]+(\.[a-z0-9_-]+)+(:\d+)?$/.test(host) ? host : null;
+		},
+		change_reach: ({ agent, reach }) => {
+			const team = state.team;
+			state.team = { ...team, agents: team.agents.map((one) => (one.id === agent ? { ...one, reach } : one)) };
+			save();
+			each("team", () => state.team);
+		},
 		forget_rule: ({ rule }) => {
 			state.rules = (state.rules ?? []).filter((one) => one.id !== rule);
 			save();

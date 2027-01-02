@@ -69,6 +69,11 @@ pub(super) enum In {
     Held(Hold),
     /// It is not any more.
     Lost,
+    /// What its agent is narrowed to changed.
+    Reach {
+        lease: i64,
+        reach: Option<Vec<String>>,
+    },
     /// The folder chosen for it changed.
     Folder {
         lease: i64,
@@ -168,6 +173,9 @@ pub(super) struct Conversation {
     hold: Option<Hold>,
     /// Others write in it, as last said: also while the line is down.
     shared: bool,
+    /// The only addresses its agent's jobs connect to, as the server said last. Nothing for what this computer gives
+    /// every job.
+    reach: Option<Vec<String>>,
     /// What was left to do has been taken up.
     started: bool,
     /// The journal holds work cut short, which is still to be taken up.
@@ -220,6 +228,7 @@ impl Conversation {
             may_work,
             shared_folders: std::sync::Arc::new(|| None),
             folder: None,
+            reach: None,
             accounts: None,
             waiting: Vec::new(),
             going_on: None,
@@ -296,6 +305,11 @@ impl Conversation {
             In::Accounts(accounts) => self.accounts(accounts, waiting).await,
             In::Held(hold) => self.held(hold).await,
             // Words from now on run there: the job that differs replaces the one that is open.
+            In::Reach { lease, reach } => {
+                if lease == self.book.lease {
+                    self.take_reach(reach).await;
+                }
+            }
             In::Folder { lease, folder } => {
                 if lease == self.book.lease {
                     self.take_folder(folder).await;
@@ -356,6 +370,17 @@ impl Conversation {
             self.stop().await;
         }
         self.folder = folder;
+    }
+
+    async fn take_reach(&mut self, reach: Option<Vec<String>>) {
+        if reach == self.reach {
+            return;
+        }
+        self.reach = reach;
+        let reach = self.reach.as_ref().unwrap_or(&self.job.reach);
+        if let Err(error) = self.engine.narrow(self.person, self.id, reach).await {
+            self.failed(&error);
+        }
     }
 
     /// The folders that can be proposed, each by the name it goes by: its own, or with the one before it when two
@@ -553,6 +578,7 @@ impl Conversation {
         self.going_on = None;
         self.changed = true;
         self.shared = hold.shared;
+        self.take_reach(hold.reach.clone()).await;
         self.folder = hold.folder.as_ref().map(PathBuf::from);
         // A stop asked while this computer was away, for work it has not ended: before anything is taken up again.
         let stop = hold.stop.is_some_and(|asked| self.book.turned <= asked);
@@ -727,6 +753,9 @@ impl Conversation {
             job.approval = Approval::Always;
         }
         job.shared = self.shared;
+        if let Some(reach) = &self.reach {
+            job.reach.clone_from(reach);
+        }
         job
     }
 
@@ -2605,6 +2634,7 @@ mod tests {
             reported: 0,
             agent: AgentId::new(),
             folder: None,
+            reach: None,
             shared: false,
             permissions: Default::default(),
             stop: None,
@@ -2652,6 +2682,7 @@ mod tests {
             reported: 0,
             agent: AgentId::new(),
             folder: None,
+            reach: None,
             shared: false,
             permissions: Default::default(),
             stop: None,
@@ -3216,6 +3247,7 @@ mod tests {
             reported: 7,
             agent: AgentId::new(),
             folder: None,
+            reach: None,
             shared: false,
             permissions: Default::default(),
             stop: None,
@@ -3288,6 +3320,7 @@ mod tests {
             reported: 0,
             agent: AgentId::new(),
             folder: None,
+            reach: None,
             shared: false,
             permissions: Default::default(),
             stop: None,

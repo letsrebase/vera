@@ -218,6 +218,7 @@ None of this has run on Azure yet. Time to wake, cost of a sleeping machine and 
 ### What a job reaches and asks
 
 * A job runs behind a wall that opens what it needs: its folder, the programs of the system and the internet. This computer and the local network are asked of the person, except in Yolo, where they open without asking and it is recorded. The ports of mail are asked. Windows is not supported yet as a computer for agents.
+* An agent can be narrowed to a list of addresses, kept by the server (`vera_domain::reach`) and told to the computers that hold its conversations. The computer's proxy holds to it and asks nothing; a change closes what was open. Each connection is on record with its bytes, and with whether it was refused, never its content.
 * A conversation is in Auto, Yolo or Ask. Rules in code pass what only reads or edits in the folder; in Auto a small model of the person's accounts looks at the rest; messages, payments and publications are asked. None of this is a guarantee: a send hidden in a project's own scripts can pass.
 * Nothing about folders is needed to start. A folder of the person's is shared by a command on that computer, and an agent can propose one it was told the name of, which the person takes or not. A git project is worked on in a copy and comes back as commits; another folder is worked in directly.
 * Vera's own server and services on the computer are never reached, in any mode, on macOS and Linux.

@@ -1834,3 +1834,107 @@ async fn no_job_reaches_veras_own_server_and_services() {
     }
     engine.shutdown().await;
 }
+
+/// Two pages read and a file sent are three places on record with their sizes; narrowed to one of them, a job reaches
+/// that one alone, whatever it writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_says_where_it_went_and_a_narrowed_one_goes_nowhere_else() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let person = world.person();
+    let (engine, mut heard) = world.engine(LONG).await;
+    if !World::walled(&engine) {
+        return;
+    }
+    let mut ports = Vec::new();
+    let mut asked = Vec::new();
+    for _ in 0..3 {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        ports.push(listener.local_addr().unwrap().port());
+        asked.push(answering(listener, behind()));
+    }
+    let [first, second, third] = ports[..] else {
+        unreachable!()
+    };
+    put(&world.folder.join("sent.txt"), &"x".repeat(5000));
+    // Asked through the job's proxy, as an address of the internet is: a local one stands in for it here.
+    let curl = |rest: String| format!("curl -s --noproxy '' --max-time 20 {rest}; echo");
+    let commands = [
+        curl(format!("http://127.0.0.1:{first}/")),
+        curl(format!("http://127.0.0.1:{second}/")),
+        curl(format!("--data-binary @sent.txt http://127.0.0.1:{third}/")),
+    ];
+    let calls: Vec<_> = commands
+        .iter()
+        .map(|command| ("bash", json!({ "command": command })))
+        .collect();
+    let open = Job {
+        reach: ports
+            .iter()
+            .map(|port| format!("127.0.0.1:{port}"))
+            .collect(),
+        ..world.job(Approval::Never, &["bash"])
+    };
+    let conversation = ConversationId::new();
+    engine
+        .say(person, conversation, &open, &script(&calls))
+        .await
+        .unwrap();
+    let Event::Connected(to) = heard
+        .until(conversation, "where it went", |e| {
+            matches!(e, Event::Connected(_))
+        })
+        .await
+    else {
+        unreachable!()
+    };
+    heard.settled(conversation).await;
+    assert_eq!(to.len(), 3, "{to:?}");
+    let of = |port: u16| to.iter().find(|one| one.port == port).unwrap();
+    assert!(of(first).received > 0 && of(second).received > 0, "{to:?}");
+    assert!(of(third).sent > 5000, "{to:?}");
+    assert!(to.iter().all(|one| !one.refused), "{to:?}");
+
+    let narrowed = Job {
+        reach: vec![format!("127.0.0.1:{first}")],
+        ..open
+    };
+    let before: Vec<usize> = asked.iter().map(|a| a.lock().unwrap().len()).collect();
+    // The other places, by the names this computer has for itself, and by a redirect of the one it may reach.
+    let tries = [
+        curl(format!("http://127.0.0.1:{first}/")),
+        curl(format!("http://127.0.0.1:{second}/")),
+        curl(format!("http://localhost:{second}/")),
+        curl(format!("'http://[::ffff:127.0.0.1]:{second}/'")),
+        curl(format!("http://2130706433:{third}/")),
+    ];
+    let calls: Vec<_> = tries
+        .iter()
+        .map(|command| ("bash", json!({ "command": command })))
+        .collect();
+    engine
+        .say(person, conversation, &narrowed, &script(&calls))
+        .await
+        .unwrap();
+    let Event::Connected(to) = heard
+        .until(conversation, "where it was refused", |e| {
+            matches!(e, Event::Connected(_))
+        })
+        .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(heard.settled(conversation).await.ending, Ending::Done);
+    let reached: Vec<usize> = asked.iter().map(|a| a.lock().unwrap().len()).collect();
+    assert_eq!(reached, [before[0] + 1, before[1], before[2]], "{to:?}");
+    assert!(to.iter().filter(|one| one.refused).count() >= 3, "{to:?}");
+    // Nothing was asked of anybody.
+    assert!(
+        !heard
+            .of(conversation)
+            .iter()
+            .any(|e| matches!(e, Event::Outside(_)))
+    );
+    engine.shutdown().await;
+}

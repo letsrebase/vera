@@ -183,6 +183,11 @@ impl Rules {
         self
     }
 
+    /// These entries, knowing of this computer and of Vera what `others` knew.
+    pub(crate) fn beside(self, others: &Self) -> Self {
+        self.seen(&others.1).ours(&others.2)
+    }
+
     /// The ports of this computer no job reaches, see [`Ours`].
     pub(crate) async fn veras_ports(&self) -> Vec<u16> {
         self.2.ports(&self.1).await
