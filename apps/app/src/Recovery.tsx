@@ -24,10 +24,10 @@ import look from "./Recovery.module.css";
 
 const all = words({
 	it: {
-		closed: "Fino al {date} questo dispositivo non può toccare i tuoi account.",
+		closed: "Fino al {date} questo dispositivo non può toccare i tuoi account collegati.",
 		confirm: "Per non aspettare, dì di sì da un altro tuo dispositivo.",
 		newTitle: { desktop: "È il tuo nuovo computer?", phone: "È il tuo nuovo telefono?", program: "Sei tu?" },
-		newMore: "{name} è entrato con la tua mail il {date}. Se è tuo, puoi aprirgli i tuoi account.",
+		newMore: "{name} è entrato con la tua mail il {date}. Se è tuo, puoi aprirgli i tuoi account collegati.",
 		system: "Sistema: {system}.",
 		sameNetwork: "È entrato dalla stessa rete di questo dispositivo.",
 		otherNetwork: "È entrato da una rete diversa da quella di questo dispositivo.",
@@ -51,10 +51,11 @@ const all = words({
 		close: "Ho visto",
 	},
 	en: {
-		closed: "Until {date} this device has no access to your accounts.",
+		closed: "Until {date} this device has no access to your connected accounts.",
 		confirm: "To skip the wait, say yes from another of your devices.",
 		newTitle: { desktop: "Is this your new computer?", phone: "Is this your new phone?", program: "Is this you?" },
-		newMore: "{name} signed in with your email on {date}. If it is yours, you can give it access to your accounts.",
+		newMore:
+			"{name} signed in with your email on {date}. If it is yours, you can give it access to your connected accounts.",
 		system: "System: {system}.",
 		sameNetwork: "It got in from the same network as this device.",
 		otherNetwork: "It got in from a different network than this device.",

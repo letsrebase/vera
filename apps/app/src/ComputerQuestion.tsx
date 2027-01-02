@@ -7,7 +7,7 @@ import look from "./Devices.module.css";
 const all = words({
 	it: {
 		title: "Rimuovere anche il computer?",
-		from: "Era entrato dal dispositivo che hai appena scollegato:",
+		from: "Era entrato dal dispositivo scollegato:",
 		more: "Se non lo riconosci, rimuovilo: non potrà più lavorare per te.",
 		keep: "Tienilo",
 		remove: "Rimuovilo",
@@ -15,7 +15,7 @@ const all = words({
 	},
 	en: {
 		title: "Remove the computer too?",
-		from: "It was added from the device you just signed out:",
+		from: "It was added from the signed-out device:",
 		more: "If you don’t recognise it, remove it: it can no longer work for you.",
 		keep: "Keep it",
 		remove: "Remove it",

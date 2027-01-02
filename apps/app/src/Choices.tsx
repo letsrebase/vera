@@ -88,7 +88,7 @@ const all = words({
 		unlisted: "Di un account non si vedono i modelli.",
 		/* The line of a job that stops without it says these words too. */
 		goesOn: "Quando i piani finiscono, continua a consumo",
-		goesOnMeans: "Vale per tutti i lavori e gli agenti. Quegli account li paghi per quanto li usi.",
+		goesOnMeans: "Vale per tutti i lavori e gli agenti. Gli account a consumo li paghi per quanto li usi.",
 		saved: "Salvato",
 	},
 	en: {
@@ -140,7 +140,7 @@ const all = words({
 		retry: "Try again",
 		unlisted: "One account does not list its models.",
 		goesOn: "When plans run out, carry on pay as you go",
-		goesOnMeans: "For every job and agent. You pay those accounts for what you use.",
+		goesOnMeans: "For every job and agent. You pay for pay-as-you-go accounts by what you use.",
 		saved: "Saved",
 	},
 });

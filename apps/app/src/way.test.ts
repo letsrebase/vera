@@ -337,7 +337,7 @@ describe("settings", () => {
 	test("a device that is new says until when it waits, and changes nothing of who gets in", async () => {
 		const held = { ...ME, held_until: Date.UTC(2027, 0, 9, 12), another: true };
 		const page = await open({ state: world({ account_of: held }) });
-		await has(page, "Fino al 9 gennaio questo dispositivo non può toccare i tuoi account.");
+		await has(page, "Fino al 9 gennaio questo dispositivo non può toccare i tuoi account collegati.");
 		await has(page, "dì di sì da un altro tuo dispositivo");
 		await devices(page);
 		expect(await page.$("[aria-label='Scollega iPhone']")).toBeNull();
@@ -907,7 +907,7 @@ describe("the numbers and the yes", () => {
 		const here = { ...phone, id: "d1", name: "Studio", kind: "desktop", current: true, held_until: null };
 		const page = await open({ state: world({ account_of: ME, devices: [here, phone] }) });
 		await devices(page);
-		await press(page, "Apri gli account a iPhone");
+		await press(page, "Apri gli account collegati a iPhone");
 		await has(page, "È il tuo nuovo telefono?");
 		await has(page, "È entrato da una rete diversa");
 		expect(await calls(page, "admit_device")).toEqual([]);

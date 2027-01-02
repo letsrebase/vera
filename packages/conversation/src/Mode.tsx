@@ -17,7 +17,7 @@ const grounds = words({
 		unkept: "Non può tenerne una copia prima di cambiarlo",
 		said_no: "Era già stata rifiutata",
 		your_rule: "Una tua regola vuole che chieda",
-		yolo: "Yolo: va da sé",
+		yolo: "Yolo: va avanti da sola",
 		rule: "Passata per una tua regola",
 	},
 	en: {
@@ -50,7 +50,7 @@ export const modeWords = words({
 		auto: "Auto",
 		yolo: "Yolo",
 		ask: "Chiedi",
-		autoMore: "Va da sé, nel dubbio chiede",
+		autoMore: "Va avanti da sola, nel dubbio chiede",
 		yoloMore: "Va avanti senza chiedere, tranne per pagare, scrivere ad altri o pubblicare",
 		askMore: "Chiede ogni volta",
 		decided: "Cosa ha deciso",

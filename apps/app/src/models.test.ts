@@ -861,7 +861,7 @@ const STATES: Record<string, State> = {
 		seed: STOPPED,
 		talk: "Catalogo di primavera",
 		async go(page, lang) {
-			await press(page, say(lang, "Continua a consumo", "Go on, paid by use"));
+			await press(page, say(lang, "Continua a consumo", "Go on, pay as you go"));
 			await has(page, say(lang, "Fai così ogni volta", "Do this every time"));
 			await has(page, say(lang, "Sto ripartendo", "Starting again"));
 		},
