@@ -59,7 +59,9 @@ impl Browser {
         let folder =
             std::env::temp_dir().join(format!("vera-chrome-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&folder).unwrap();
-        let process = Command::new(chrome())
+        // What Chrome says of itself is the one account of why it never listened.
+        let said = folder.join("chrome.log");
+        let mut process = Command::new(chrome())
             .args([
                 "--headless=new",
                 "--remote-debugging-port=0",
@@ -73,7 +75,7 @@ impl Browser {
             .arg(format!("--user-data-dir={}", folder.display()))
             .arg("about:blank")
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(std::fs::File::create(&said).unwrap())
             .spawn()
             .expect("Chrome did not start: set CHROME_BIN");
         let file = folder.join("DevToolsActivePort");
@@ -90,7 +92,15 @@ impl Browser {
             }
         })
         .await
-        .expect("Chrome did not say where it listens");
+        .unwrap_or_else(|_| {
+            let text = std::fs::read(&said).unwrap_or_default();
+            let last = &text[text.len().saturating_sub(4000)..];
+            panic!(
+                "Chrome did not say where it listens. Ended: {:?}. It said:\n{}",
+                process.try_wait(),
+                String::from_utf8_lossy(last)
+            )
+        });
         let (socket, _) = connect_async(address).await.unwrap();
         let mut browser = Self {
             process,

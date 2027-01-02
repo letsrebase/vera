@@ -27,6 +27,21 @@ pub fn keep(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(new, path)
 }
 
+/// Held while files of `folder` are written that another process writes too: the runner's commands work beside the
+/// runner, on the same data. Let go when dropped, or when its holder ends however it ends.
+pub fn writing(folder: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let lock = options.open(folder.join(WRITING))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// The file [`writing`] locks.
+pub const WRITING: &str = "writing.lock";
+
 /// Puts the file written at `from` in the place of `to`, once it is on the disk.
 pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     synced(&File::open(from)?)?;
@@ -77,7 +92,10 @@ pub fn throw_away(data: &Path) {
     for scratch in ["probe", "unpack"] {
         let _ = fs::remove_dir_all(data.join(scratch));
     }
-    half_written(data);
+    // A command of the person may be writing here this moment. Where it cannot be told, the next start takes them.
+    if let Ok(_writing) = writing(data) {
+        half_written(data);
+    }
     half_written(&data.join("link"));
     for person in entries(&data.join("people")) {
         for conversation in entries(&person.path().join("conversations")) {
