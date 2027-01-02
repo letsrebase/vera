@@ -21,6 +21,9 @@ pub struct Saved {
     pub cut: Vec<String>,
     /// The words of the person the conversation holds, as they were written.
     pub words: Vec<String>,
+    /// How many of `words`, from the first, have something of the model after them. A process lost between the two
+    /// holds words no model was asked for.
+    pub answered: usize,
     /// The messages of other jobs it holds, by their id.
     pub notes: Vec<String>,
     /// What the agent wrote and did, in order: whoever passes it on can tell what it missed.
@@ -182,6 +185,7 @@ fn read(lines: &str) -> Saved {
                 if message["role"] == "user" {
                     saved.words.push(unjoined(&text(&message["content"], "")));
                 } else if message["role"] == "assistant" {
+                    saved.answered = saved.words.len();
                     let said = text(&message["content"], "");
                     if !said.is_empty() {
                         saved.history.push(Written::Said(said));
