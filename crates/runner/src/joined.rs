@@ -220,7 +220,7 @@ pub async fn join(omp: Option<PathBuf>, args: Join, say: Language) -> anyhow::Re
             eprintln!("{}", say.already(&old.server, &old.name));
             return Ok(Exit::Already);
         }
-        data.forget_token()?;
+        data.forget_token(&token)?;
     }
     // What was chosen before was chosen for the server of then: another one starts from nothing.
     let known = old.as_ref().filter(|old| old.server == server);
@@ -367,10 +367,15 @@ fn keep(
         Some(work) => work,
         None => computer::new_work(&home)?,
     };
-    data.keep(record)?;
+    let writing = data.writing()?;
+    // The folders as they are now: one may have been shared or taken away while the server was being asked.
+    if let Some(now) = data.record()?.filter(|now| now.server == record.server) {
+        (record.more, record.reads, record.projects) = (now.more, now.reads, now.projects);
+    }
+    writing.keep(record)?;
     // The computer of before: this one is told its own at the first welcome.
     data.forget_id()?;
-    data.keep_token(token)?;
+    writing.keep_token(token)?;
     Ok(())
 }
 
@@ -411,7 +416,12 @@ async fn run_as_service(
     match service.linger().await? {
         Lingering::Asked => {
             record.lingering = true;
-            data.keep(record)?;
+            let writing = data.writing()?;
+            // Read again: a folder shared since the service started is not to be lost.
+            if let Some(mut now) = data.record()? {
+                now.lingering = true;
+                writing.keep(&now)?;
+            }
             said(say.lingering());
         }
         Lingering::Already => said(say.lingering()),
@@ -539,6 +549,15 @@ pub fn folders(
         eprintln!("{}", say.not_connected());
         return Ok(Exit::NotConnected);
     };
+    // A change is made on what is there once nobody else is writing.
+    let writing = match &change {
+        None | Some(Change::Look { .. }) => None,
+        Some(_) => {
+            let writing = data.writing()?;
+            record = data.record()?.context("this computer was removed")?;
+            Some(writing)
+        }
+    };
     let home = computer::home().context("there is no home folder")?;
     let unfit = |unfit: computer::Unfit| {
         eprintln!("{}", say.unfit(&unfit));
@@ -626,7 +645,9 @@ pub fn folders(
             }
         }
     }
-    data.keep(&record)?;
+    if let Some(writing) = writing {
+        writing.keep(&record)?;
+    }
     println!("{}", say.taken_later());
     Ok(Exit::Done)
 }
@@ -970,7 +991,7 @@ async fn needed(
             match join::tell(&record.server, token, &machine).await {
                 Ok(true) => told = Some((lacks, time::Instant::now())),
                 Ok(false) => {
-                    data.forget_token()?;
+                    data.forget_token(token)?;
                     tracing::info!("this computer was removed in Vera: its token is forgotten");
                     return Ok(None);
                 }
@@ -1140,7 +1161,7 @@ async fn run(data: &Data, own: &Path, trial: bool, installed: bool) -> anyhow::R
     };
     let link = Link {
         server: record.server.clone(),
-        token,
+        token: token.clone(),
         engine: Config {
             omp: program,
             data: data.0.clone(),
@@ -1216,10 +1237,11 @@ async fn run(data: &Data, own: &Path, trial: bool, installed: bool) -> anyhow::R
                 Heard::Worked => update::worked(data)?,
                 // The next look at the record ends what used them.
                 Heard::Unshare(folders) => {
+                    let writing = data.writing()?;
                     if let Some(mut now) = data.record()?
                         && now.unshare(&folders)
                     {
-                        data.keep(&now)?;
+                        writing.keep(&now)?;
                     }
                 }
             },
@@ -1284,7 +1306,7 @@ async fn run(data: &Data, own: &Path, trial: bool, installed: bool) -> anyhow::R
     drop(tasks);
     match ended {
         Err(Failed::Removed) => {
-            data.forget_token()?;
+            data.forget_token(&token)?;
             tracing::info!(
                 "this computer was removed in Vera: its work is over and its token forgotten"
             );
@@ -1408,10 +1430,10 @@ mod tests {
 
         let mut now = before.clone();
         now.more.push(notes.clone());
-        data.keep(&now).unwrap();
+        data.writing().unwrap().keep(&now).unwrap();
         assert!(may_work(&notes).is_some());
         now.more.clear();
-        data.keep(&now).unwrap();
+        data.writing().unwrap().keep(&now).unwrap();
 
         assert!(taken_back(&before, &given.lock().unwrap(), &now));
         assert!(may_work(&notes).is_none());
