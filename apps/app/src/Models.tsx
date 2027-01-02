@@ -109,7 +109,7 @@ const all = words({
 		rename: "Rinomina",
 		remove: "Scollega",
 		nameLabel: "Nome dell'account",
-		nameHelp: "Serve a distinguere due account dello stesso fornitore. Vuoto per toglierlo.",
+		nameHelp: "Serve a distinguere due account dello stesso fornitore. Se lo lasci vuoto lo togli.",
 		save: "Salva",
 		cancel: "Annulla",
 		removeTitle: "Scollegare {name}?",

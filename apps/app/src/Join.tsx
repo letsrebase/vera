@@ -12,7 +12,7 @@ const all = words({
 		code: "Codice del computer",
 		look: "Cerca",
 		wrong: "Codice sbagliato o scaduto. Controllalo, o chiedine uno nuovo.",
-		only: "Nome e sistema li dice il computer da sé. Fallo entrare solo se il codice è sullo schermo di un tuo computer e l’hai appena chiesto tu.",
+		only: "Nome e sistema li dichiara il computer stesso. Fallo entrare solo se il codice è sullo schermo di un tuo computer e l’hai appena chiesto tu.",
 		closed: "La richiesta è chiusa: guarda tra i tuoi computer.",
 		yes: "Fallo entrare",
 		no: "No",

@@ -619,7 +619,7 @@ describe("devices", () => {
 		await press(page, "Collega un computer");
 		await page.type('input[autocapitalize="characters"]', "ABCD-EFGH");
 		await page.keyboard.press("Enter");
-		await has(page, "Nome e sistema li dice il computer");
+		await has(page, "Nome e sistema li dichiara il computer");
 		await has(page, "Visto dal server");
 		await press(page, "No");
 		await has(page, "La richiesta è chiusa");
