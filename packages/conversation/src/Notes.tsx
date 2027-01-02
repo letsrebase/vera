@@ -8,7 +8,7 @@ import look from "./Work.module.css";
 const all = words({
 	it: {
 		/** Where model accounts are looked after, as the sentences below name it. */
-		models: "Impostazioni, Modelli e account",
+		models: "Impostazioni, Modelli",
 		gaveUp: plural({
 			one: "Il lavoro si è interrotto {n} volta senza nulla di nuovo ed è stato lasciato lì.",
 			other: "Il lavoro si è interrotto {n} volte di fila senza nulla di nuovo ed è stato lasciato lì.",
@@ -28,6 +28,7 @@ const all = words({
 		fellOff: (model: string) => `${model} è spento`,
 		fellGone: (model: string) => `${model} non c'è più`,
 		fellSilent: (model: string) => `${model} non risponde`,
+		unseeing: (model: string) => `${model} non vede le immagini: al massimo ne riceve una descrizione.`,
 		goesOn: (model: string) => `continua ${model}`,
 		paidByUse: "Si paga a consumo.",
 		back: (model: string) => `${model} risponde di nuovo.`,
@@ -53,9 +54,9 @@ const all = words({
 		wroteElsewhere: "ha scritto in un posto diverso da quello atteso:",
 		diskFull: "Il disco del computer è pieno: libera spazio, poi invia di nuovo.",
 		noAccount:
-			"Non hai ancora un account per i modelli: le tue parole aspettano. Collegane uno in Impostazioni, Modelli e account.",
+			"Non hai ancora un account per i modelli: le tue parole aspettano. Collegane uno in Impostazioni, Modelli.",
 		askPlan:
-			"Il team non può ancora pagare questo lavoro: le tue parole aspettano. Per usare il tuo abbonamento personale, di' di sì in Impostazioni, Modelli e account.",
+			"Il team non può ancora pagare questo lavoro: le tue parole aspettano. Per usare il tuo abbonamento personale, di' di sì in Impostazioni, Modelli.",
 		theirAccount: "Chi ha avviato il lavoro deve sistemare il suo account per i modelli.",
 		planOver: (who: string) => `Il piano ${who} è finito`,
 		limitOver: (who: string) => `Il limite di ${who} è raggiunto`,
@@ -91,7 +92,7 @@ const all = words({
 		under: "meno di",
 	},
 	en: {
-		models: "Settings, Models and accounts",
+		models: "Settings, Models",
 		gaveUp: plural({
 			one: "The work was cut off {n} time with nothing new and was left there.",
 			other: "The work was cut off {n} times in a row with nothing new and was left there.",
@@ -111,6 +112,7 @@ const all = words({
 		fellOff: (model: string) => `${model} is switched off`,
 		fellGone: (model: string) => `${model} is not there any more`,
 		fellSilent: (model: string) => `${model} does not answer`,
+		unseeing: (model: string) => `${model} can’t see pictures: at most it gets a description of them.`,
 		goesOn: (model: string) => `${model} goes on`,
 		paidByUse: "Paid by use.",
 		back: (model: string) => `${model} answers again.`,
@@ -135,10 +137,9 @@ const all = words({
 		jobStopped: "Work stopped: the tool",
 		wroteElsewhere: "wrote somewhere else than expected:",
 		diskFull: "The computer's disk is full: free some room, then send again.",
-		noAccount:
-			"You have no model account connected yet: your words wait. Connect one in Settings, Models and accounts.",
+		noAccount: "You have no model account connected yet: your words wait. Connect one in Settings, Models.",
 		askPlan:
-			"The team cannot pay for this work yet: your words wait. To use your own subscription, say yes in Settings, Models and accounts.",
+			"The team cannot pay for this work yet: your words wait. To use your own subscription, say yes in Settings, Models.",
 		theirAccount: "Who started the work has to see to their model account.",
 		planOver: (who: string) => `The ${who} plan is used up`,
 		limitOver: (who: string) => `The ${who} limit is reached`,
@@ -214,7 +215,7 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 		);
 	};
 	/** Which model stopped, why, and which one goes on: one line. */
-	const fellBack = ({ from, to, why, paid }: Extract<Notice, { notice: "fell_back" }>) => {
+	const fellBack = ({ from, to, why, paid, unseeing }: Extract<Notice, { notice: "fell_back" }>) => {
 		const happened = ((): string => {
 			switch (why?.is) {
 				case "ended":
@@ -237,7 +238,7 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 					return say.fellSilent(from);
 			}
 		})();
-		return `${happened}: ${say.goesOn(to)}.${paid ? ` ${say.paidByUse}` : ""}`;
+		return `${happened}: ${say.goesOn(to)}.${paid ? ` ${say.paidByUse}` : ""}${unseeing ? ` ${say.unseeing(to)}` : ""}`;
 	};
 	const text = (): React.ReactNode => {
 		switch (notice.notice) {

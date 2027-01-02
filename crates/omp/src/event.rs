@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub use vera_protocol::{Ending, Grounds, Later, Notice, Traffic, Unchecked, Why};
+pub use vera_protocol::{Ending, Grounds, Later, Notice, Same, Traffic, Unchecked, Why};
 
 /// Something that happened in a session, in the order it did.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +28,8 @@ pub enum Event {
     Permission(Permission),
     /// The agent waits for an answer.
     Question(Question),
+    /// The agent proposes a folder for the work: answered with [`crate::Session::proposed`].
+    Propose(Proposal),
     /// A tool wants to reach outside what the job was given. Answered as a permission is, and for this call only.
     Outside(Outside),
     /// A call that has not run yet waits to be decided: answered with [`crate::Session::pass`].
@@ -55,6 +57,78 @@ pub enum Event {
     Settled(Turn),
     /// The process is gone. `None` when it was asked to.
     Closed(Option<String>),
+    /// The agent hands the person a file: answered with [`crate::Session::given`].
+    Give(Give),
+    /// The file of a [`Give`], read by whoever runs the session, on its way to the person.
+    Handing(Handing),
+}
+
+/// A file the agent says it made for the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Give {
+    pub id: String,
+    /// An absolute path, as the session names it.
+    pub path: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Handing {
+    /// The [`Give`] it answers.
+    pub id: String,
+    pub name: String,
+    pub content: std::sync::Arc<Vec<u8>>,
+}
+
+/// Never the content: an event is written in logs as it is.
+impl std::fmt::Debug for Handing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handing")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("bytes", &self.content.len())
+            .finish()
+    }
+}
+
+/// What became of a file the agent handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handed {
+    Given,
+    /// There is no such file, or it is not a file.
+    NotAFile,
+    /// It is not one of the job's own: outside its folder, or reached through a link.
+    Outside,
+    TooLarge,
+    /// It did not reach the server.
+    NotSent,
+}
+
+impl Handed {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Given => "given",
+            Self::NotAFile => "not_a_file",
+            Self::Outside => "outside",
+            Self::TooLarge => "too_large",
+            Self::NotSent => "not_sent",
+        }
+    }
+}
+
+/// How words reach a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    Say,
+    Steer,
+    Queue,
+}
+
+/// A picture that goes with words, by the path the session reads it at.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Picture {
+    pub path: std::path::PathBuf,
+    #[serde(rename = "mimeType")]
+    pub mime: &'static str,
 }
 
 /// What a turn left for the person to look at.
@@ -161,6 +235,27 @@ pub struct Permission {
     pub call: String,
     /// Why it is asked, when whoever decides for the person asks it.
     pub why: Option<Grounds>,
+    /// What a yes could be repeated for, when a rule may cover it.
+    pub same: Option<Same>,
+}
+
+/// A folder the agent proposes, by the name it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    pub id: String,
+    pub name: String,
+}
+
+/// What the agent reads of its proposal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proposed {
+    /// The work moves there.
+    Yes,
+    No,
+    /// It works there already.
+    Here,
+    /// No folder of that name is shared and the person did not name it.
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

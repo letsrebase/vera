@@ -15,7 +15,7 @@ On macOS (Seatbelt) and Linux (bubblewrap) every process of a job runs behind a 
 | Vera's own server and services on this computer | Never, in any mode and with any yes |
 | A git project | The job works on a copy made from the last commit, and its commits come back on a branch. It can read the whole history of the repository, stashes and other branches too |
 
-By default an agent works in `~/Vera`. A folder of yours is opened to it only by your choice on that computer; in a folder that is not a git project, it works on the files themselves.
+By default an agent works in `~/Vera`. A folder of yours is opened to it only by your choice on that computer; in a folder that is not a git project, it works on the files themselves. An agent may propose one of the folders you share, by name, with a card: it moves there only on your yes. A page it reads could make it propose one of your shared folders, which you then see and refuse or allow; it cannot make up a card for a folder you did not share or name.
 
 Windows is not supported yet as a computer for agents: it has no wall. On a Linux system that cannot make the wall, every command and every write is asked, and so is each path outside the folder and each web address, and the app says why.
 
@@ -30,6 +30,12 @@ A conversation has one of three modes. Your default is chosen in settings.
 | **Yolo** | Only messages, payments and publications are asked |
 
 Auto and Yolo lower the risk and guarantee nothing: a send hidden deep in a project's own scripts can pass. Use Yolo on your own projects, not on code from strangers. The rules and what was measured are in [the permissions notes](../crates/runner/src/permission/README.md).
+
+After three yeses to the same act, Vera proposes a rule that lets it pass without asking, for one agent in one folder of one computer, for 30 days. Only your yes to the proposal makes it, and Settings, Permissions, takes it back. There are no rules where others write.
+
+A rule never silences what leaves. Nothing is proposed when the command, or a script it names, shows that it pays, writes to others or publishes, or when the model that looks says so. The rules only read what is written there: a shell script line by line, other code for the names of the network and of common libraries that send (`https`, `WebSocket`, `smtplib`, `nodemailer`, `httpx`, `aiohttp`, `ftplib`, `Net::HTTP` and the like). A send through another library, or behind an import, is not seen by them, so a command a rule covers is still shown to the model with Yolo's one question, whether something leaves. A yes, a doubt or no model to ask means you are asked. That look takes about a second and costs about $0.00003 (measured for Yolo; with a scripted model, which answers at once, it added 3 ms).
+
+A rule covers the very same command, or changes to one file. There is none for a command with a pattern, `cd` or an option that moves like `-C`, an install or a fetch of code from elsewhere (`npm it`, `pnpm up`, `pip install`, `go run …@latest`, `docker`), an expansion or a name outside the folder, nor a file rule that would remove or move a file, or for files that run by themselves later (hidden files and folders, hooks, CI, `Makefile`, `package.json` and the like). A command that has a rule is asked again when any code of the folder changed since your last yes. That yes brings the rule back, and the card says so. Code is told by the ending of its name or by being executable; tools' settings such as `.eslintrc.json` or `.babelrc`, and git's `.git/config`, count too. What is installed (`node_modules`, `.venv`, `target` and the like), data and what is outside the folder are not looked at, so what changes there stays covered: a test that reads data, or a script that takes commands from a file, runs with what is there. Only the scripts the command names or a known runner finds are read for what leaves; what those call is left to the model's question. In a folder with more than 5,000 files of code, or 32 MB of them, commands have no rules. The code is read only for a card or where a rule of that agent holds.
 
 An agent that reads a page with hidden orders could send out whatever the job can read, because the internet is open. The wall itself does not let it read your model keys or your other folders. A service on this computer or your network could: Auto and Ask ask before reaching one, Yolo does not. Vera's own server and services on the computer are closed to jobs in every mode, on macOS and Linux. That does not hold for a server reached through another program that forwards to it, or a service the install did not declare.
 
@@ -56,6 +62,23 @@ Conversations, agents and accounts are on the server, in Postgres, with the data
 On the [one-Mac install](install-mac.md) the server is your Mac, and a copy of Vera's data folder holds the keys together with what they lock.
 
 There the app and the computer's runner reach the server at a `localhost` address, over plain HTTP. While Vera is not running, another user signed in to the same Mac could listen on that port and be sent the session token of the app or of the computer. Closing it means both speak to the server only through a socket in a folder that only you open, as the sign-in with no account already does: that is not built.
+
+## Files
+
+A file is attached in a conversation, up to 25 MB, ten to a message, and 2 GB or 10,000 files kept for each person. The app says a file is too large before it sends anything.
+
+| Where | For how long | Protected how |
+|---|---|---|
+| The server, in Postgres | As long as the conversation | Row-level rules like the words: its writer, and who can read the conversation once a message holds it. Not encrypted beyond what the database is |
+| The device that attached it, and one that opened it | Until you sign out | Sealed with the key of the copy |
+| The folder of the job, on the computer that works on it | Until the job leaves that computer | Plain files in `vera-files/`, which git ignores. The agent and whatever it runs can read them |
+| A file you open, save or drag out | Saved files stay; the others go when the app starts again or you sign out | Plain copies, made for the program that reads them |
+
+Nobody else reads a file unless you share its conversation. A file goes to the model's provider when the agent reads it, and a picture as soon as you send it. When the model that answers cannot see pictures, the picture goes to the provider of another model of the same job, which describes it; that is always one of your own accounts that the job already uses. One sent before any message is deleted after seven days, the next time you send a file.
+
+The server sends so many files at once: six for one person or computer, thirty-two in all. A download whose reader takes nothing for a minute is cut, so that a stalled one does not hold its place.
+
+The name and the kind of a file are never trusted. The server takes the name apart and decides the kind from the bytes, the computer writes it only inside the job's folder and through no link, and the app never opens or runs one by itself: a picture is drawn, a PDF is opened only when you press it, and anything else is only saved. An agent gives you a file only from its job's folder or its temporary one.
 
 ## Reporting a problem
 

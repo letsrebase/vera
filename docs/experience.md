@@ -101,7 +101,7 @@ What a person sees and what the product does. Whoever builds a surface follows i
 | 2026-12-30 | Staying signed in | Only the access of each site is kept, encrypted. No full profile |
 | 2026-12-30 | The whole screen of a computer | Opens only when a program needs it |
 | 2026-12-30 | What an administrator cannot take away | Private chats, passwords and the confirmation of payments |
-| 2026-12-30 | Subscription used up and a reserve paid by use | Goes on by use within the limit, and says so. Only with an account the person chose for it: put in the chain by hand, or with the one yes in Models and accounts, off until given |
+| 2026-12-30 | Subscription used up and a reserve paid by use | Goes on by use within the limit, and says so. Only with an account the person chose for it: put in the chain by hand, or with the one yes in Models, off until given |
 | 2026-12-30 | Cloud computers and the limit in money | They count, since they are paid by use |
 | 2026-12-30 | Calling an agent while using other programs | A shortcut on the computer and a widget on the phone |
 | 2026-12-30 | A choice that can be undone and gets no answer | The agent goes on with its advice at the time it said, and says so. Never for payments, messages or publications. This replaces the rule of 29 December for these choices |
@@ -175,6 +175,7 @@ What a person sees and what the product does. Whoever builds a surface follows i
 | 2027-01-02 | The whole experience | Fluid and intuitive. Waiting is always shown by motion, in one way everywhere |
 | 2027-01-02 | A new agent | It comes ready, with a name and a look: the first is Vera, and one press makes it |
 | 2027-01-02 | The repository | It presents itself well, and its documents follow every product choice |
+| 2027-01-02 | Connecting a model account | Vera chooses how to sign in to each provider and shows no choice. The browser opens at the press on the provider, unless there is something to read first, and the page it ends on is ours |
 | 2027-01-02 | A program that gets in | Today says at once that a program signed in as the person, with one act to send it away and one to say it is theirs |
 
 ## Mini apps
@@ -228,6 +229,20 @@ No question about the account opens by itself: an invitation and the offer of th
 
 **The design.** The person picks the first job, and the app asks only for what that job needs. The agent wakes up during the setup, and its name and look are chosen while it does the first job, so the wait is used. Someone who is not technical is not asked about models. On a computer that already has omp, the app offers to import accounts, skills, rules, the reviewer and conversations without changing the original. An invited person sees who pays, what the team can see and what stays private.
 
+## Connecting a model account
+
+**One press.** The person presses the provider. There is one way to sign in to each, chosen by Vera ([the choices and why](../services/accounts/README.md)); a subscription and a key of the same company are two different things and both are offered. Where there is nothing to read first, the browser opens by itself, and the app keeps one line that says to go on there, moving, with a small "Open the browser again" under it and a cross to give up. A warning, or something to switch on at the provider first, is said before, with one yes.
+
+**What has to be read is never covered.** With a code, the code is large with one button that copies it and opens the browser. Where something is brought back (a key, the address of the page), Vera says what before the browser opens, on one button. Only an encrypted page opens by itself, and nothing says "again" of a browser that was never opened.
+
+**Nobody is shut out.** Where a provider's accounts are of several kinds that its page cannot tell apart, the others are said in the person's words: Devin's Windsurf seats under a small "Can't get in?", and Kiro's before the browser opens, since Kiro's page takes only the kind it was opened for. A region is asked by name, never by number, the one of where the device is first.
+
+**Where a way cannot work,** the app takes the next one by itself: ChatGPT normally comes back to the computer in front of the person, and where Vera cannot hear it there (a phone, or another program holding the place) it gives a code to type, after saying that ChatGPT must have that switched on.
+
+**The way back.** The browser ends on a page of Vera's, in its look, in the person's language, light or dark: done, refused, too late, another account than the one signing in again, or not reached, each with what to do. It tries to close itself, and the app comes in front with the account there, said connected once the list holds it. Signing in again with another mail never takes the place of the account that was there: Vera names the one to use and says to sign out on the provider's site. With a provider that gives no mail (Kiro, GitHub Copilot), whoever signs in takes its place, also from the start, so that it is not one more each time; Vera says so before the browser opens. A return that is not of the sign-in under way is not passed on.
+
+An account connected in a way no longer offered goes on working.
+
 ## Settings on every machine
 
 One set of settings lives in the app and applies to the cloud and to every connected computer. A single machine can have an exception, always shown next to the common value with a tap to return to it. What makes sense on one machine only (its shell, a local extension, a server reachable only from there) stays there. A change made while a machine is offline is applied when it reconnects. A change can also be asked for in the chat, and the answer is a card that says where it applies.
@@ -271,11 +286,15 @@ One page lists every site with an access kept by the app: which agents may use i
 
 A conversation is in Auto, Yolo or Ask, chosen by the person (see the table above). A request says in plain words what would happen and where, the exact call is one tap away, and a no is as easy as a yes. What holds underneath, and what does not, is in [safety and privacy](safety.md).
 
+**Asking less.** After the person said yes three times to the same act of an agent, one line proposes to let it pass. It says in full what it would cover: the command as written, or the file, the agent, the folder, the computer and the day it ends, 30 days later. Only their yes there makes a rule, and a no keeps it from being proposed again until that day. The same act is narrow: the very same command, started in the same folder and running the same programs of the project, or a change to the same file; a command that only looks the same is asked, and so is one whose folder has other code than at the last yes; that card says its yes brings the rule back. Nothing that pays, writes to others, publishes or reaches out of the folder of the work is ever proposed, nor anything in a conversation where others write, and a command a rule covers is still asked when the model that looks says something leaves. A command with a pattern, `cd` or an install has no rule, nor does removing a file or changing one that runs by itself later. Settings, Permissions, lists the rules with what each covers and how many times it served, and one press takes a rule back. A rule is one person's and holds where they gave it.
+
 ## Computers
 
 One page lists the cloud and every connected computer, with who is working there and on what. For each computer the person decides which folders are visible and whether they can be changed, whether a browser window may be used, and whether work continues in the cloud when it is off. The computer the app runs on is connected from the app: it shows what asks to be let in, and one yes lets it in, with no code to type. Another computer with a screen is connected with a code, a server with one command and no open port.
 
 **The folder of a job.** Nothing about folders is shown or asked: one writes and sends, in a new job as in a chat, and the agent works in its own place, the computer's usual folder. A folder button in the row of the field chooses another, among those used lately (the agent's last one first) and those the computers share to work in; only then its name shows over the field, and it can be taken away. None is taken again by itself. A conversation takes a folder at any time, from its next words, among those of the computer it is on: cards still open are withdrawn, and the mode goes back to the person's own, said in the conversation, and an agent that is asked for something it cannot reach says so and names the folder to choose. A new one is chosen with the system's picker, on the computer's own app only, and shared by a yes there: from any other device only what a computer shares already can be chosen. A git project is worked on in a copy and comes back as commits, any other folder is written in directly, and the yes says which. A folder inside a git project is worked in a copy of the whole project, starting in that folder: the yes names the project and says that all of it is copied, with its history. The home folder, system and hidden folders are never shared; a folder with keys, a network disk or a folder inside another shared one is said before the yes. A computer that does not share the chosen folder does nothing, there or elsewhere, and says so.
+
+**The agent proposes it.** When the person's words are about work in a folder the agent cannot see, it proposes one with a card: its name, the computer, and whether the work is on a copy. A yes takes the work there, with the words already written; a no goes on without it, and nothing more is proposed until the person writes again, and that folder not again in that conversation. One the person named and the computer does not share gets a card: on the app of that computer it opens the system's folder chooser, whose yes shares the folder and takes the work there; elsewhere it says how to share it there, and offers the yes once it is. A folder taken this way is named on the closed card and stays with the conversation until it is removed over the field. The agent learns only the names of the folders shared with it, never where they are, and a name that neither is shared nor comes from the person's words gets no card, whatever a page it read says. Nothing is ever chosen by itself, and a question that needs no files shows no card. A conversation where others write proposes none.
 
 **The whole screen.** It opens when a program is needed that is not a web page. The person watches the agent's pointer, enlarges the picture, on a phone the view follows the pointer, and takes control with the same button as in the browser: windows are moved, cells are written, the row of keys appears on a phone.
 
@@ -323,11 +342,11 @@ The top bar shows only where the person is, with a count of the other agents tha
 
 ## Settings pages
 
-One place with a search, a list of pages on the left on the desktop and one page at a time on the phone. The personal menu keeps only settings, passwords, repeated work and new agent.
+Settings are a place, not a panel (2 January 2027). They take the window: a column of sections with a search, and the page of the chosen one beside it. On a phone the sections are the first page. There is one way back, at the top left, that says where it goes; Escape and the back of the system do what it does. There is no cross and no window over another: confirming, typing a key, waiting for a sign-in and reading a failure happen in the row they are about. The personal menu keeps only settings, passwords, repeated work and new agent.
 
 | Page | What it does |
 | -- | -- |
-| Models and accounts | Three profiles (fast, balanced, best). Under them each kind of work with its model and the reserves used when a limit is reached. With a subscription and an account paid by use, one switch, off until turned on, lets that account go on when the subscriptions cannot: without it a profile never takes it. Accounts show their limits and when they restart |
+| Models | One page (2 January 2027): the accounts connected, with what is left and when it starts again; another to connect; three profiles (fast, balanced, best); then, opening in the same page, each kind of work with its model and the reserves used when a limit is reached, and under "More" what is decided once: going on paying by use and the subscription in teams. With a subscription and an account paid by use, one switch, off until turned on, lets that account go on when the subscriptions cannot: without it a profile never takes it. Accounts show their limits and when they restart |
 | Connectors | Every service with its accounts, the agents that may use it and one of three permissions. An expired access comes first and is marked in the list. New services start read only, for one agent |
 | Memory | Subjects as circles sized by how much is known, facts with their source and date, corrected in place or forgotten with undo. Two facts that disagree become one question |
 | Skills | Instructions in plain words, who uses them, where they come from. A change made by an agent is shown and can be undone |
@@ -616,6 +635,17 @@ Never in password fields. Voice prepares a payment, a message to others and a pu
 
 * **Screen.** The person shows one window, a part or everything, from the shortcut or the widget. The window shown has an outline in the agent's colour. Fields recognised as private are covered before the picture leaves. It ends when the panel closes. The agent can mark a point on the screen.
 * **Meetings.** The computer's audio and the microphone become text while people speak, with who said what. A sentence to warn the participants is ready. At the end: what was decided and what to do, as cards to approve. By default the audio is deleted and the text stays. The law on recording others differs by country and has to be checked.
+
+## Files and pictures
+
+* In the field a file is attached by pasting it, dropping it on the window or choosing it with the plus; on a phone the system offers its photos and camera there. Each one stays above the field with its name, its picture if it is one, and a cross.
+* Words and files leave together, in order, also when they wait for the agent to finish or for a connection.
+* The agent sees a picture. Other files are put in the job's folder.
+* With a picture in the field and a model that cannot see pictures, one line says so before sending. One press gives this agent, for this kind of work (its chat or its jobs), a model of the person's accounts that can: of a plan before one paid by use, one already among the reserves before the one the profile would take among those that see and can answer now, never spending money the choice of models would not. Where the only one is paid by use, the line says so. The chain kept keeps the places chosen by hand, and none of the reserves paid by use that a yes had added by itself. The change is the agent's choice in Models and accounts, and stays until changed there. With no such model the line says that the agent gets the file, and the message leaves all the same.
+* When a model that cannot see answers anyway, as a reserve may, it gets at most a description: another model of the job that can see writes it, and where none can, or describing pictures is switched off in the settings, the model is only told there was a picture. The line that says which reserve took over says this too, when the conversation holds a picture.
+* In the conversation a picture is drawn and opens large; a PDF opens with the system's program; any file is saved to Downloads with one press and can be dragged out of the window.
+* A file the agent makes for the person comes the same way, beside its work. A path written in an answer gives nothing.
+* Not built yet: choosing a model for one message alone, marking on a picture, choosing from Drive, photos or Notion, and the phone app.
 
 ## Waits
 

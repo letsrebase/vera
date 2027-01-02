@@ -38,7 +38,7 @@ pub struct Serve {
     #[arg(
         long,
         value_delimiter = ',',
-        default_value = "read,glob,grep,edit,write,bash,ask,task,wait"
+        default_value = "read,glob,grep,edit,write,bash,ask,give_file,task,wait"
     )]
     tools: Vec<String>,
     /// What the agent does before it asks: `always`, `commands` or `never`. A conversation that others may write in
@@ -101,6 +101,7 @@ pub async fn run(omp: PathBuf, serve: Serve) -> anyhow::Result<()> {
     };
     let link = Link {
         may_work,
+        shared_folders: std::sync::Arc::new(|| None),
         server: serve.server,
         token,
         engine: Config {

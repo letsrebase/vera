@@ -2,11 +2,16 @@
 //! says into reports. Everything goes through its [`Book`] first.
 
 use super::{
-    MayWork, Out,
+    MayWork, Out, SharedFolders,
     book::{Asking, Book, Verdict, Whole, Word, hashed, step_name},
     consent,
+    remote::Remote,
 };
-use crate::{Approval, Engine, Event, Job, Kept, journal::told_by};
+use crate::{
+    Approval, Engine, Event, Job, Kept,
+    files::{Attached, noted},
+    journal::told_by,
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
@@ -18,11 +23,11 @@ use tokio::{
     time::{self, Instant},
 };
 use uuid::Uuid;
-use vera_omp::{Saved, Written};
+use vera_omp::{Handed, Handing, Proposed, Saved, Written};
 use vera_protocol::{
-    AccountId, ActionId, Ask, Author, Choice, ConversationId, Decision, Doing, Ending, HelperNow,
-    HelperState, LONGEST_MESSAGE, Later, MessageId, Notice, Paid, Piece, Progress, Query, Reply,
-    RequestId, Running, Usage, What, Why,
+    AccountId, ActionId, Ask, Author, Choice, ConversationId, Decision, Doing, Ending, FileRef,
+    HelperNow, HelperState, LONGEST_MESSAGE, Later, MessageId, Notice, Paid, Piece, Progress,
+    Query, Reply, RequestId, Running, Usage, What, Why,
     runner::{
         Chains, FromRunner, Hold, LONGEST_PART, LONGEST_SHORT, LONGEST_WHOLE, Order, Part, Report,
     },
@@ -45,6 +50,8 @@ const DELIVERIES: u32 = 3;
 const DELIVER_AGAIN: Duration = Duration::from_millis(300);
 /// The files one event lists as to be looked at, and the longest path of one, in bytes.
 const FILES_A_NOTICE: usize = 100;
+/// The longest name of a folder the agent may propose, in characters.
+const LONGEST_NAME: usize = 200;
 const LONGEST_PATH: usize = 1024;
 
 /// The accounts of the conversation's person, as the server gave them.
@@ -88,6 +95,12 @@ pub(super) enum In {
     Happened(Event),
     /// The runner is stopping.
     Close,
+    /// A file the agent handed over is on the server, or did not get there.
+    Given {
+        lease: i64,
+        call: String,
+        file: Option<FileRef>,
+    },
 }
 
 struct Text {
@@ -106,6 +119,8 @@ pub(super) struct Conversation {
     /// How jobs run on this computer.
     job: Job,
     may_work: MayWork,
+    /// The folders the person shared to work in, beside the usual one: what the agent may propose.
+    pub(super) shared_folders: SharedFolders,
     /// The folder chosen for this one, in place of the computer's usual one.
     folder: Option<PathBuf>,
     /// The accounts of its person, when the server has any.
@@ -133,8 +148,15 @@ pub(super) struct Conversation {
     ///
     /// Read or not is never judged without asking what omp saved, see `ask_saved`.
     waiting: Vec<(ActionId, Order)>,
+    /// The order by which a job goes on, and the orders of the words that waited for it and are still to come. It is
+    /// told to the agent with the first of them it is given, so that one turn takes both; alone when none is. It is
+    /// not done until then, so that the server gives it again after a cut or a restart.
+    going_on: Option<(ActionId, Vec<ActionId>)>,
     books: PathBuf,
     out: Out,
+    remote: Remote,
+    /// Its own inbox, for what ends beside it.
+    itself: mpsc::WeakUnboundedSender<In>,
     book: Book,
     /// The book was here already: what omp saved and it does not have is to be reported.
     known: bool,
@@ -173,6 +195,7 @@ pub(super) struct Conversation {
 }
 
 impl Conversation {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         engine: Engine,
         person: AccountId,
@@ -181,6 +204,8 @@ impl Conversation {
         may_work: MayWork,
         books: PathBuf,
         out: Out,
+        remote: Remote,
+        itself: mpsc::WeakUnboundedSender<In>,
     ) -> Self {
         let read = Book::read(&books, id.0).unwrap_or_else(|error| {
             tracing::error!("what is remembered of {} could not be read: {error}", id.0);
@@ -193,11 +218,15 @@ impl Conversation {
             id,
             job,
             may_work,
+            shared_folders: std::sync::Arc::new(|| None),
             folder: None,
             accounts: None,
             waiting: Vec::new(),
+            going_on: None,
             books,
             out,
+            remote,
+            itself,
             book: read.unwrap_or_default(),
             known,
             stale: false,
@@ -306,20 +335,173 @@ impl Conversation {
             In::Cut => self.hold = None,
             In::Happened(event) => self.happened(event).await,
             In::Close => {}
+            In::Given { lease, call, file } => self.gave(lease, call, file).await,
         }
     }
 
     /// The folder of the conversation from now on. What was asked for in the one it leaves does not hold in another:
-    /// the work that waits for an answer ends there, and its cards are withdrawn.
+    /// the work that waits for an answer ends there, and its cards are withdrawn. A card that proposes a folder asks
+    /// which one: a change of folder ends nothing of it, and one chosen from it may go by another name.
     async fn take_folder(&mut self, folder: Option<String>) {
         let folder = folder.map(PathBuf::from);
         if folder == self.folder {
             return;
         }
-        if !self.book.requests.is_empty() {
+        if self
+            .book
+            .requests
+            .iter()
+            .any(|asking| asking.proposal.is_none())
+        {
             self.stop().await;
         }
         self.folder = folder;
+    }
+
+    /// The folders that can be proposed, each by the name it goes by: its own, or with the one before it when two
+    /// have the same.
+    fn offerable(&self) -> Option<Vec<(String, PathBuf)>> {
+        let folders = (self.shared_folders)()?;
+        let named = folders.iter().map(|folder| {
+            let name = last(folder, 1);
+            let twice = folders
+                .iter()
+                .filter(|other| last(other, 1) == name)
+                .count()
+                > 1;
+            (if twice { last(folder, 2) } else { name }, folder.clone())
+        });
+        Some(named.collect())
+    }
+
+    /// The card for a folder the agent proposes by name, or why there is none.
+    fn card(&self, name: &str) -> Result<Ask, Proposed> {
+        let key = name.to_lowercase();
+        let Some(offerable) = self.offerable().filter(|_| !self.shared) else {
+            return Err(Proposed::Unknown);
+        };
+        if key.is_empty() || key.chars().count() > LONGEST_NAME {
+            return Err(Proposed::Unknown);
+        }
+        if self.book.quiet || self.book.declined.contains(&key) {
+            return Err(Proposed::No);
+        }
+        let found = offerable
+            .into_iter()
+            .find(|(label, _)| label.to_lowercase() == key);
+        match found {
+            Some((_, folder)) if Some(&folder) == self.folder.as_ref() => Err(Proposed::Here),
+            Some((name, folder)) => {
+                let project = (self.may_work)(&folder).and_then(|permit| permit.project);
+                Ok(Ask::Folder {
+                    name,
+                    copy: self.engine.missing().is_none()
+                        && (project.is_some() || crate::wall::is_repository(&folder)),
+                    // The folder and the one it is in, no more: a guest the conversation is shown to later reads
+                    // no path of the computer.
+                    path: Some(last(&folder, 2)),
+                })
+            }
+            None => match self.engine.mentions(self.person, self.id, name) {
+                Ok(true) => Ok(Ask::Folder {
+                    name: name.to_owned(),
+                    path: None,
+                    copy: false,
+                }),
+                _ => Err(Proposed::Unknown),
+            },
+        }
+    }
+
+    /// The agent proposes a folder: the person is asked, or it is answered at once.
+    async fn propose(&mut self, live: String, name: &str) {
+        let name = visible(name.trim());
+        // Proposed again after a restart: the same request, with the answer given meanwhile when there is one. The
+        // folder may be the conversation's by now.
+        let left = self.book.requests.iter().position(|r| {
+            r.live.is_none()
+                && r.proposal
+                    .as_deref()
+                    .is_some_and(|of| of.to_lowercase() == name.to_lowercase())
+        });
+        if let Some(at) = left {
+            self.changed = true;
+            match self.book.requests[at].verdict.take() {
+                Some(verdict) => {
+                    self.book.requests.remove(at);
+                    self.save();
+                    self.chosen(&live, &name, &verdict).await;
+                }
+                None => self.book.requests[at].live = Some(live),
+            }
+            return;
+        }
+        match self.card(&name) {
+            Ok(ask) => {
+                let print = format!("folder\n{name}");
+                let tool = Some("propose_folder".to_owned());
+                self.asked(live, tool, print, ask, Some(name)).await;
+            }
+            Err(answer) => self.answer_proposal(&live, answer).await,
+        }
+    }
+
+    async fn answer_proposal(&mut self, live: &str, answer: Proposed) {
+        let given = self
+            .engine
+            .proposed(self.person, self.id, live, answer)
+            .await;
+        if let Err(error) = given {
+            self.failed(&error);
+        }
+    }
+
+    /// The person's answer to the folder proposed. A yes is taken only for a folder they share now, which the
+    /// conversation has by then.
+    async fn chosen(&mut self, live: &str, name: &str, verdict: &Verdict) {
+        let answer = if !matches!(verdict, Verdict::Decide(Decision::Allow)) {
+            self.book.declined.insert(name.to_lowercase());
+            self.book.quiet = true;
+            Proposed::No
+        } else if let Some(folder) = self.unshared() {
+            self.notice(Notice::NotShared { folder });
+            Proposed::No
+        } else {
+            self.book.moving = self.folder.is_some();
+            Proposed::Yes
+        };
+        self.changed = true;
+        self.answer_proposal(live, answer).await;
+    }
+
+    /// Takes the work to the folder the person said yes to, once the turn that proposed it is over.
+    async fn move_on(&mut self) {
+        let Some(folder) = self.folder.clone() else {
+            self.book.moving = false;
+            return;
+        };
+        if let Some(folder) = self.unshared() {
+            self.book.moving = false;
+            self.notice(Notice::NotShared { folder });
+            return;
+        }
+        let job = self.job();
+        let copy = match self.engine.missing().is_none()
+            && (job.project.is_some() || crate::wall::is_repository(&folder))
+        {
+            true => ", on a copy of its git project: commit what you change there",
+            false => "",
+        };
+        let told = format!(
+            "The person said yes: you now work in the folder {}{copy}. Go on with what they asked.",
+            named(&folder)
+        );
+        let moved = self.engine.move_to(self.person, self.id, &job, &told).await;
+        if let Err(error) = moved {
+            self.book.moving = false;
+            self.failed(&error);
+        }
+        self.changed = true;
     }
 
     async fn held(&mut self, hold: Hold) {
@@ -368,6 +550,7 @@ impl Conversation {
         self.told_busy = None;
         // Their orders are not done: the server gives them again, and may have held or removed them meanwhile.
         self.waiting.clear();
+        self.going_on = None;
         self.changed = true;
         self.shared = hold.shared;
         self.folder = hold.folder.as_ref().map(PathBuf::from);
@@ -397,10 +580,15 @@ impl Conversation {
             }
         }
         if stop {
+            self.book.moving = false;
             self.stop().await;
         }
         if !self.waits_for_account() {
             self.take_up_left().await;
+            // A yes to a folder whose move the runner was stopped before making.
+            if self.book.moving && !self.left {
+                self.move_on().await;
+            }
         }
         self.look = Some(Instant::now() + LOOK_EVERY);
     }
@@ -441,7 +629,8 @@ impl Conversation {
 
     /// Whether there is something to do, which a model may be asked for: see `FromRunner::Busy`.
     fn busy(&self) -> bool {
-        !self.waiting.is_empty()
+        self.book.moving
+            || !self.waiting.is_empty()
             || !self.book.words.is_empty()
             || !self.book.requests.is_empty()
             || self.progress.working
@@ -499,12 +688,16 @@ impl Conversation {
         self.book.open = None;
         self.book.words.clear();
         self.book.requests.clear();
+        self.book.declined.clear();
+        self.book.quiet = false;
+        self.book.moving = false;
         self.book.wholes.clear();
         self.book.behind.clear();
         self.book.helpers.clear();
         self.book.underway = false;
         self.book.turned = 0;
         self.waiting.clear();
+        self.going_on = None;
         self.known = false;
         self.started = false;
         self.left = false;
@@ -514,7 +707,11 @@ impl Conversation {
         self.clear_text();
     }
 
+    /// How the next process of the conversation runs, and the folders it may propose.
     fn job(&self) -> Job {
+        let names = self.offerable().filter(|_| !self.shared);
+        let names = names.map(|all| all.into_iter().map(|(name, _)| name).collect());
+        self.engine.offer(self.id, names);
         let mut job = self.job.clone();
         if let Some(folder) = &self.folder {
             job.folder.clone_from(folder);
@@ -664,7 +861,7 @@ impl Conversation {
             if self.waits_for_account()
                 && matches!(
                     what,
-                    Order::Say { .. } | Order::Queue { .. } | Order::Resume
+                    Order::Say { .. } | Order::Queue { .. } | Order::Resume { .. }
                 )
             {
                 if !self.waiting.iter().any(|(of, _)| *of == order) {
@@ -673,11 +870,21 @@ impl Conversation {
                 return;
             }
             match what {
-                Order::Say { message, text } => {
-                    self.words(order, message, text, false, waiting).await;
+                Order::Say {
+                    message,
+                    text,
+                    files,
+                } => {
+                    self.words(order, message, (text, files), false, waiting)
+                        .await;
                 }
-                Order::Queue { message, text } => {
-                    self.words(order, message, text, true, waiting).await;
+                Order::Queue {
+                    message,
+                    text,
+                    files,
+                } => {
+                    self.words(order, message, (text, files), true, waiting)
+                        .await;
                 }
                 Order::SendNow { message } => {
                     self.say_instead(message);
@@ -704,19 +911,13 @@ impl Conversation {
                 Order::Dismiss { request } => {
                     self.verdict(request, true, Verdict::Dismiss).await;
                 }
-                Order::Resume => {
-                    let job = self.job();
-                    if let Some(folder) = self.unshared() {
-                        self.notice(Notice::NotShared { folder });
-                    // By the order's own id: given again after a crash, it is not said twice.
-                    } else if let Err(error) = self
-                        .engine
-                        .deliver(self.person, self.id, &job, order.0, GO_ON, false)
-                        .await
-                    {
-                        self.failed(&error);
+                Order::Resume { mut words } => {
+                    words.retain(|order| !self.book.done.contains(order));
+                    if !words.is_empty() {
+                        self.going_on = Some((order, words));
+                        return;
                     }
-                    self.look = Some(Instant::now() + LOOK_AGAIN);
+                    self.go_on(order).await;
                 }
                 Order::StopRunning { running } => {
                     if let Err(error) = self.engine.cancel(self.person, self.id, &running).await {
@@ -727,6 +928,43 @@ impl Conversation {
             }
             self.book.done.insert(order);
         }
+        self.report(Report::Done { order });
+        self.came(order).await;
+    }
+
+    /// An order is done: when it was the last of the words a job was to go on with, and none took the order with it,
+    /// it goes on by itself.
+    async fn came(&mut self, order: ActionId) {
+        let Some((resume, words)) = &mut self.going_on else {
+            return;
+        };
+        words.retain(|word| *word != order);
+        if !words.is_empty() {
+            return;
+        }
+        let resume = *resume;
+        self.going_on = None;
+        self.go_on(resume).await;
+        self.went_on(resume);
+    }
+
+    async fn go_on(&mut self, order: ActionId) {
+        let job = self.job();
+        if let Some(folder) = self.unshared() {
+            self.notice(Notice::NotShared { folder });
+        // By the order's own id: given again after a crash, it is not said twice.
+        } else if let Err(error) = self
+            .engine
+            .deliver(self.person, self.id, &job, order.0, GO_ON, false)
+            .await
+        {
+            self.failed(&error);
+        }
+        self.look = Some(Instant::now() + LOOK_AGAIN);
+    }
+
+    fn went_on(&mut self, order: ActionId) {
+        self.book.done.insert(order);
         self.report(Report::Done { order });
     }
 
@@ -753,10 +991,12 @@ impl Conversation {
         &mut self,
         order: ActionId,
         message: MessageId,
-        text: String,
+        (written, files): (String, Vec<FileRef>),
         queued: bool,
         waiting: &VecDeque<In>,
     ) {
+        let files: Vec<Attached> = files.iter().map(Attached::of).collect();
+        let text = noted(&written, &files);
         // Taken back before it was given to the agent.
         let taken_back = waiting.iter().any(|later| {
             matches!(later, In::Order { what: Order::TakeBack { message: of }, .. } if *of == message)
@@ -770,6 +1010,8 @@ impl Conversation {
             self.add(What::Removed { message });
             return;
         }
+        // New words of theirs: another folder may be what these are about.
+        self.book.quiet = false;
         // Sent again: what was set aside of the delivery before is not waited for any more.
         self.set_aside.retain(|(aside, _)| *aside != message);
         if let Some(word) = self.book.words.get_mut(&message) {
@@ -801,14 +1043,33 @@ impl Conversation {
             return;
         }
         let job = self.job();
+        // Words the engine was given already would take nothing with them.
+        let going_on = self
+            .going_on
+            .as_ref()
+            .filter(|(_, words)| !given && words.contains(&order))
+            .map(|(resume, _)| *resume);
         let mut wait = DELIVER_AGAIN;
         for tries in 1..=DELIVERIES {
-            let delivered = self
-                .engine
-                .deliver(self.person, self.id, &job, message.0, &text, queued)
-                .await;
+            let delivered = match self.fetch(&job, &files).await {
+                Ok(()) => {
+                    let told = going_on.map(|resume| (resume.0, GO_ON));
+                    let words = (text.as_str(), written.as_str(), files.as_slice(), told);
+                    self.engine
+                        .deliver_with(self.person, self.id, &job, message.0, words, queued)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
             match delivered {
-                Ok(()) => break,
+                Ok(()) => {
+                    if let Some(resume) = going_on {
+                        self.going_on = None;
+                        self.went_on(resume);
+                        self.look = Some(Instant::now() + LOOK_AGAIN);
+                    }
+                    break;
+                }
                 Err(error) if tries == DELIVERIES => {
                     if matches!(error, crate::Error::Unchecked(_)) {
                         self.failed(&error);
@@ -826,6 +1087,63 @@ impl Conversation {
         }
         if let Some(word) = self.book.words.get_mut(&message) {
             word.given = true;
+        }
+    }
+
+    /// Brings from the server the files this computer does not have yet.
+    async fn fetch(&self, job: &Job, files: &[Attached]) -> Result<(), crate::Error> {
+        for file in files {
+            if self.engine.has_file(self.person, self.id, file) {
+                continue;
+            }
+            let content = self
+                .remote
+                .fetch(self.id, file.id())
+                .await
+                .map_err(crate::Error::File)?;
+            self.engine
+                .stage(self.person, self.id, job, file, &content)?;
+        }
+        Ok(())
+    }
+
+    /// Sends the server a file the agent handed over, beside all else this conversation does.
+    fn give_away(&mut self, handing: Handing) {
+        let Some(itself) = self.itself.upgrade() else {
+            return;
+        };
+        let lease = self.book.lease;
+        let (remote, conversation) = (self.remote.clone(), self.id);
+        let media = vera_domain::files::media(&handing.content);
+        let name = vera_domain::files::name(&handing.name, media);
+        tokio::spawn(async move {
+            let given = remote
+                .give(conversation, lease, &name, handing.content)
+                .await;
+            if let Err(why) = &given {
+                tracing::warn!("{}: a file could not be handed over: {why}", conversation.0);
+            }
+            let _ = itself.send(In::Given {
+                lease,
+                call: handing.id,
+                file: given.ok(),
+            });
+        });
+    }
+
+    async fn gave(&mut self, lease: i64, call: String, file: Option<FileRef>) {
+        if lease != self.book.lease {
+            return;
+        }
+        let handed = match file {
+            Some(file) => {
+                self.add(What::Gave { files: vec![file] });
+                Handed::Given
+            }
+            None => Handed::NotSent,
+        };
+        if let Err(error) = self.engine.given(self.person, self.id, &call, handed).await {
+            self.failed(&error);
         }
     }
 
@@ -944,13 +1262,18 @@ impl Conversation {
 
     fn say_instead(&mut self, hurried: MessageId) {
         for (_, what) in &mut self.waiting {
-            if let Order::Queue { message, text } = what
+            if let Order::Queue {
+                message,
+                text,
+                files,
+            } = what
                 && *message == hurried
             {
-                let text = std::mem::take(text);
+                let (text, files) = (std::mem::take(text), std::mem::take(files));
                 *what = Order::Say {
                     message: hurried,
                     text,
+                    files,
                 };
             }
         }
@@ -1065,12 +1388,15 @@ impl Conversation {
             return;
         };
         // Forgotten before it is given: after a crash the agent asks again, rather than acting twice.
-        self.book.requests.remove(at);
+        let asking = self.book.requests.remove(at);
         self.save();
-        self.give(&live, verdict).await;
+        self.give(&live, verdict, asking.proposal.as_deref()).await;
     }
 
-    async fn give(&mut self, live: &str, verdict: Verdict) {
+    async fn give(&mut self, live: &str, verdict: Verdict, proposal: Option<&str>) {
+        if let Some(name) = proposal {
+            return self.chosen(live, name, &verdict).await;
+        }
         let (engine, person, id) = (&self.engine, self.person, self.id);
         let given = match verdict {
             Verdict::Decide(decision) => {
@@ -1095,7 +1421,14 @@ impl Conversation {
     }
 
     /// Something is asked: the same as a request left from before, or a new one.
-    async fn asked(&mut self, live: String, tool: Option<String>, print: String, ask: Ask) {
+    async fn asked(
+        &mut self,
+        live: String,
+        tool: Option<String>,
+        print: String,
+        ask: Ask,
+        proposal: Option<String>,
+    ) {
         // The same call in another folder is another request: a yes given for one never covers it.
         let folder = self.folder.as_deref().unwrap_or(Path::new(""));
         let print = format!("{}\n{print}", folder.display());
@@ -1111,7 +1444,7 @@ impl Conversation {
                 Some(verdict) => {
                     self.book.requests.remove(at);
                     self.save();
-                    self.give(&live, verdict).await;
+                    self.give(&live, verdict, proposal.as_deref()).await;
                 }
                 None => self.book.requests[at].live = Some(live),
             }
@@ -1137,6 +1470,7 @@ impl Conversation {
             tool,
             live: Some(live),
             verdict: None,
+            proposal,
         });
         self.report(Report::Asked { request, ask });
     }
@@ -1297,7 +1631,12 @@ impl Conversation {
             self.read_by_the_model();
         }
         match event {
+            Event::Handing(handing) => self.give_away(handing),
+            // The engine answers these itself: none reaches here.
+            Event::Give(_) => {}
             Event::Working => {
+                // The work goes on where it was taken.
+                self.book.moving = false;
                 self.progress.working = true;
                 self.book.underway = true;
                 self.changed = true;
@@ -1362,8 +1701,9 @@ impl Conversation {
                     &permission.call,
                     call.as_ref().map(|(.., input)| input.as_str()),
                     permission.why,
+                    permission.same,
                 );
-                self.asked(permission.id, tool, print, ask).await;
+                self.asked(permission.id, tool, print, ask, None).await;
             }
             Event::Judged(judged) => self.add(What::Judged {
                 tool: judged.tool,
@@ -1380,7 +1720,7 @@ impl Conversation {
                 let print = format!("{}\n{}", outside.tool, outside.reaches.join("\n"));
                 let tool = Some(format!("outside {}", outside.tool));
                 let ask = consent::outside(&outside.tool, &outside.reaches, self.shared);
-                self.asked(outside.id, tool, print, ask).await;
+                self.asked(outside.id, tool, print, ask, None).await;
             }
             Event::Returned(returned) => self.returned(returned),
             Event::Unchecked(places) => self.notice(Notice::Unchecked { places }),
@@ -1395,8 +1735,9 @@ impl Conversation {
                 let questions: Vec<Query> = question.questions.into_iter().map(query).collect();
                 let print = serde_json::to_string(&questions).unwrap_or_default();
                 let ask = Ask::Question { questions };
-                self.asked(question.id, None, print, ask).await;
+                self.asked(question.id, None, print, ask, None).await;
             }
+            Event::Propose(proposal) => self.propose(proposal.id, &proposal.name).await,
             Event::Withdrawn(live) => {
                 let gone = self
                     .book
@@ -1452,6 +1793,13 @@ impl Conversation {
                 self.left = false;
                 self.unlooked = true;
                 self.look = Some(Instant::now());
+                // A turn the person stopped, or that failed, goes nowhere.
+                if self.book.moving {
+                    match turn.ending {
+                        Ending::Done => self.move_on().await,
+                        _ => self.book.moving = false,
+                    }
+                }
             }
             Event::Closed(why) => {
                 self.left = false;
@@ -1756,7 +2104,17 @@ pub(super) fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// A folder as a conversation others read names it: its last part, and never the path of a person's disk.
+/// The last `steps` folders of a path.
+fn last(folder: &Path, steps: usize) -> String {
+    let all: Vec<_> = folder.components().collect();
+    let from = all.len().saturating_sub(steps);
+    all[from..]
+        .iter()
+        .collect::<PathBuf>()
+        .display()
+        .to_string()
+}
+
 fn named(folder: &Path) -> String {
     folder
         .file_name()
@@ -1981,6 +2339,11 @@ mod tests {
     }
 
     /// As [`one`], with what its engine tells.
+    /// A server no test here asks anything.
+    fn nowhere() -> Remote {
+        Remote::new("http://127.0.0.1:1", "none")
+    }
+
     fn anywhere() -> MayWork {
         std::sync::Arc::new(|_| Some(crate::link::Permit::default()))
     }
@@ -2019,7 +2382,7 @@ mod tests {
             std::fs::create_dir_all(&kept).unwrap();
             let mut journal = crate::journal::Journal::new(job.clone());
             for given in given {
-                journal.said("ciao", &Saved::default(), Some(given.0));
+                journal.said("ciao", "ciao", &Saved::default(), Some(given.0), &[]);
             }
             journal.write(&kept).unwrap();
         }
@@ -2039,6 +2402,8 @@ mod tests {
             anywhere(),
             folder.clone(),
             out.clone(),
+            nowhere(),
+            mpsc::unbounded_channel().0.downgrade(),
         );
         Some((one, folder, out, heard))
     }
@@ -2308,6 +2673,7 @@ mod tests {
     fn say(message: MessageId) -> Order {
         Order::Say {
             message,
+            files: Vec::new(),
             text: "ciao".into(),
         }
     }
@@ -2341,6 +2707,8 @@ mod tests {
             anywhere(),
             folder.to_owned(),
             Out::default(),
+            nowhere(),
+            mpsc::unbounded_channel().0.downgrade(),
         );
         one.accounts(accounts(there), &VecDeque::new()).await;
         (one, heard)
@@ -2356,6 +2724,7 @@ mod tests {
         let queue = Order::Queue {
             message,
             text: "ciao".into(),
+            files: Vec::new(),
         };
         one.order(1, ActionId::new(), queue, &none).await;
         let hurry = Order::SendNow { message };
@@ -2472,8 +2841,16 @@ mod tests {
                         let text = format!("parola {step}");
                         said.push((message, text.clone()));
                         let what = match some(2) {
-                            0 => Order::Say { message, text },
-                            _ => Order::Queue { message, text },
+                            0 => Order::Say {
+                                message,
+                                text,
+                                files: Vec::new(),
+                            },
+                            _ => Order::Queue {
+                                message,
+                                text,
+                                files: Vec::new(),
+                            },
                         };
                         let order = ActionId(message.0);
                         words.insert(order, message);
@@ -2545,7 +2922,11 @@ mod tests {
                         let message = *message;
                         if let Order::Queue { text, .. } = what {
                             let text = std::mem::take(text);
-                            *what = Order::Say { message, text };
+                            *what = Order::Say {
+                                message,
+                                text,
+                                files: Vec::new(),
+                            };
                         }
                         let hurry = Order::SendNow { message };
                         one.order(lease, ActionId::new(), hurry, &none).await;
@@ -2898,6 +3279,8 @@ mod tests {
             anywhere(),
             folder.clone(),
             Out::default(),
+            nowhere(),
+            mpsc::unbounded_channel().0.downgrade(),
         );
         one.hold = Some(Hold {
             conversation: ConversationId::new(),
@@ -2998,6 +3381,8 @@ mod tests {
                 anywhere(),
                 folder.clone(),
                 Out::default(),
+                nowhere(),
+                mpsc::unbounded_channel().0.downgrade(),
             )
         };
         assert!(!new().busy());
@@ -3019,6 +3404,7 @@ mod tests {
                 let words = Order::Say {
                     message: MessageId::new(),
                     text: "ciao".into(),
+                    files: Vec::new(),
                 };
                 c.waiting.push((ActionId::new(), words));
             }),
@@ -3045,6 +3431,7 @@ mod tests {
                     tool: None,
                     live: None,
                     verdict: None,
+                    proposal: None,
                 });
             }),
         ];

@@ -17,9 +17,11 @@ export {
 	stateWords,
 } from "./Face";
 export { Field, MessageField, type Talk } from "./Field";
+export { FileTile } from "./FileTile";
 export { type Formats, formatsFor, useFormats } from "./formats";
 export { Greeting } from "./Greeting";
 export { Icon, type IconName } from "./Icon";
+export { Confirm, Fold, Inline } from "./Inline";
 export { List, Row } from "./List";
 export { LookChooser } from "./LookChooser";
 export {

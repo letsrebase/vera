@@ -25,6 +25,8 @@ const live: Live = {
 	actions: {
 		decide: async () => {},
 		answer: async () => {},
+		answerOffer: async () => {},
+		workIn: async () => {},
 		leave: async () => {},
 		openStep: async () => null,
 		stopRunning: async () => {},
@@ -35,6 +37,8 @@ const live: Live = {
 	look: { colour: "coral", character: "owl" },
 	offline: false,
 	computer: "Portatile",
+	folders: undefined,
+	chooser: undefined,
 	sending: new Set(),
 	refused: new Map(),
 	yours: true,
@@ -69,6 +73,8 @@ const permission: Ask = {
 	lasts: null,
 	cut: null,
 	why: null,
+	same: null,
+	renews: false,
 };
 
 const NOTICES: { [K in Notice["notice"]]: Extract<Notice, { notice: K }> } = {
@@ -84,6 +90,7 @@ const NOTICES: { [K in Notice["notice"]]: Extract<Notice, { notice: K }> } = {
 		to: "model-5",
 		why: { is: "limited", back_at: null },
 		paid: false,
+		unseeing: false,
 	},
 	back: { notice: "back", to: "model-6" },
 	said: { notice: "said", error: true, text: "text-6" },
@@ -119,6 +126,14 @@ const DID: { [K in Work["did"]]: object } = {
 	helper: { did: "helper", helper: "h", kind: "task", about: null, state: "working" },
 	request: { did: "request", request: "r", ask: permission, closed: null },
 	stop: { did: "stop", by: "a" },
+	offer: {
+		did: "offer",
+		request: "r",
+		act: { act: "command", line: "pnpm test" },
+		folder: "/folder",
+		until: 0,
+		given: null,
+	},
 	judged: {
 		did: "judged",
 		tool: "bash",
@@ -133,6 +148,7 @@ const DID: { [K in Work["did"]]: object } = {
 	turn: { did: "turn", ending: "failed", error: "why", model: null, usage, paid: "account" },
 	notice: { did: "notice", notice: NOTICES.skipped },
 	runs_later: { did: "runs_later", files: [{ path: "package.json", at: 0, aside: null }] },
+	gave: { did: "gave", files: [{ id: "f", name: "file-18.pdf", bytes: 1, media: "pdf" }] },
 	unknown: { did: "unknown" },
 };
 
@@ -142,11 +158,13 @@ const ASKS: { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } = {
 		kind: "question",
 		questions: [{ id: "q", text: "which?", header: null, options: [], multi: false, recommended: null }],
 	},
+	folder: { kind: "folder", name: "sito", path: "/folder/sito", copy: true },
 	unknown: { kind: "unknown" },
 };
 
 const HOWS: { [K in How["kind"]]: Extract<How, { kind: K }> } = {
 	decided: { kind: "decided", decision: "allow" },
+	chosen: { kind: "chosen", folder: "catalogo" },
 	answered: { kind: "answered", answers: [] },
 	dismissed: { kind: "dismissed" },
 	withdrawn: { kind: "withdrawn" },
@@ -165,6 +183,7 @@ const MISSING: { [K in Missing["missing"]]: Extract<Missing, { missing: K }> } =
 /** Where each kind of event of the protocol ends up on the screen. */
 const EVENTS: Record<Event["what"], "messages" | "a mark of a message" | "work" | "behind"> = {
 	said: "messages",
+	gave: "work",
 	began: "messages",
 	ended: "messages",
 	pending: "a mark of a message",
@@ -186,6 +205,8 @@ const EVENTS: Record<Event["what"], "messages" | "a mark of a message" | "work" 
 	mode: "work",
 	notice: "work",
 	runs_later: "work",
+	offered: "work",
+	ruled: "work",
 	unknown: "work",
 };
 

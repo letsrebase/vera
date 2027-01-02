@@ -697,6 +697,7 @@ async fn every_argument_of_every_tool_of_omp_is_known() {
         "learn",
         "manage_skill",
         "edit",
+        "give_file",
     ];
     let mut given = std::collections::BTreeMap::<String, HashSet<String>>::new();
     for tool in tools {
@@ -716,6 +717,8 @@ async fn every_argument_of_every_tool_of_omp_is_known() {
             "compaction": { "experimentalContextManagement": true } });
         job.settings = Some(settings.to_string());
         let conversation = ConversationId::new();
+        // Vera's own tool to propose a folder is given only where somebody is asked for one.
+        engine.offer(conversation, Some(Vec::new()));
         // omp does not give every tool on every computer.
         if engine
             .say(person, conversation, &job, "@@say hi")

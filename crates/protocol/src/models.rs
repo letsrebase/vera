@@ -61,8 +61,11 @@ pub struct ModelProvider {
     pub name: String,
     /// Paid by a plan with a limit of its own, and not by use.
     pub plan: bool,
-    /// The first is the one to offer. Empty when unavailable.
+    /// The first is the one used; the next takes its place only where it cannot work. Empty when unavailable.
     pub ways: Vec<ModelWay>,
+    /// For an account of another kind, offered to who cannot get in with the first.
+    #[serde(default)]
+    pub others: Vec<ModelWay>,
     #[serde(default)]
     pub unavailable: Option<Unavailable>,
     #[serde(default)]
@@ -334,6 +337,8 @@ pub struct ModelShown {
     pub back_at: Option<i64>,
     /// Paid by use, and not by a plan.
     pub by_use: bool,
+    /// It takes pictures. Nothing when its account has not said which models it has.
+    pub images: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -342,6 +347,25 @@ pub struct ModelRow {
     pub kind: ModelKind,
     /// First choice first. Empty when no account has a model for it.
     pub chain: Vec<ModelShown>,
+    /// Set when the model that would answer now cannot take pictures.
+    pub unseeing: Option<ModelUnseeing>,
+}
+
+/// The model that would answer cannot take pictures, and what can be done about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ModelUnseeing {
+    pub model: ModelShown,
+    /// Nothing when no model the person's choices may take can see them.
+    pub instead: Option<ModelInstead>,
+}
+
+/// A model that takes pictures, and the chain of the kind of work with it first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ModelInstead {
+    pub model: ModelShown,
+    pub chain: Vec<ModelPick>,
 }
 
 /// The choice of the models as the page shows it.

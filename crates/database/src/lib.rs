@@ -7,6 +7,7 @@ mod agents;
 mod answers;
 mod conversations;
 mod entry;
+mod files;
 #[cfg(test)]
 #[path = "../tests/it/fresh.rs"]
 mod fresh;
@@ -23,6 +24,7 @@ mod provider_accounts;
 mod requests;
 mod roles;
 mod rotation;
+mod rules;
 mod runner;
 mod secret;
 mod secrets;
@@ -39,6 +41,7 @@ mod words;
 
 pub use conversations::{Page, StartWith};
 pub use entry::{Entered, HELD_DAYS, Numbers, Origin, PROOFS_A_DAY, SETS_A_DAY, Typed};
+pub use files::{MOST_FILES_KEPT, Part as FilePart};
 pub use invites::{Invitation, InvitedTo};
 pub use notes::{Listener, Note};
 pub use provider_accounts::{Connect, Connected, Cut, Cuts, ProviderAccount, SignIn, Times};

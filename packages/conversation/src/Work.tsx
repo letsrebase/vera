@@ -1,8 +1,10 @@
 import type { Work } from "@vera/client";
 import { memo, type ReactNode } from "react";
+import { Attached } from "./Attached";
 import { type Helper, Helpers } from "./Helpers";
 import { ModeLine } from "./Mode";
 import { NoticeLine, RunsLater, StopLine, TurnLine, Unknown } from "./Notes";
+import { OfferLine } from "./Offer";
 import { Request } from "./Request";
 import { type Step, Steps } from "./Steps";
 import look from "./Work.module.css";
@@ -33,6 +35,8 @@ function one(
 				/>
 			);
 		}
+		case "offer":
+			return <OfferLine key={work.n} work={work} />;
 		case "stop":
 			return <StopLine key={work.n} work={work} />;
 		case "mode":
@@ -43,6 +47,8 @@ function one(
 			return <NoticeLine key={work.n} notice={work.notice} />;
 		case "runs_later":
 			return <RunsLater key={work.n} work={work} />;
+		case "gave":
+			return <Attached key={work.n} files={work.files} />;
 		case "unknown":
 			return <Unknown key={work.n} />;
 		default:

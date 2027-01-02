@@ -3,13 +3,14 @@
 
 use crate::{
     Job,
+    files::Attached,
     permission::{Added, Said},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, VecDeque},
     io,
-    path::Path,
+    path::{Path, PathBuf},
 };
 use uuid::Uuid;
 use vera_omp::{Note, Saved};
@@ -66,6 +67,9 @@ pub(crate) struct Journal {
     /// The lines the agent put in those files by editing them: shown also from the middle of a large one.
     #[serde(default)]
     pub added: VecDeque<Added>,
+    /// Where what the person sent was put in the folders of the job: it goes when the conversation does.
+    #[serde(default)]
+    pub laid: BTreeSet<(PathBuf, PathBuf)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +82,12 @@ pub(crate) struct Words {
     /// Theirs, when whoever said them gave them one.
     #[serde(default)]
     pub id: Option<Uuid>,
+    /// What came with them.
+    #[serde(default)]
+    pub files: Vec<Attached>,
+    /// Something of the runner's own that the agent reads before them: said again, they take it again.
+    #[serde(default)]
+    pub told: Option<String>,
 }
 
 impl Journal {
@@ -99,6 +109,7 @@ impl Journal {
             asking: VecDeque::new(),
             written: VecDeque::new(),
             added: VecDeque::new(),
+            laid: BTreeSet::new(),
         }
     }
 
@@ -173,24 +184,47 @@ impl Journal {
         self.working || !self.pending.is_empty() || self.notes.iter().any(|n| n.asks)
     }
 
-    /// Writes down words that are about to be said to a conversation that holds `saved`.
-    pub(crate) fn said(&mut self, text: &str, saved: &Saved, id: Option<Uuid>) {
+    /// Writes down words that are about to be said to a conversation that holds `saved`. `written` is what of `text`
+    /// the person wrote themselves, which is all auto takes as their words.
+    pub(crate) fn said(
+        &mut self,
+        text: &str,
+        written: &str,
+        saved: &Saved,
+        id: Option<Uuid>,
+        files: &[Attached],
+    ) {
         let held = saved.words.iter().filter(|w| *w == text).count();
         let earlier = self.pending.iter().filter(|w| w.text == text);
         let before = told_by(held, earlier.map(|w| w.before));
-        self.wrote(text);
+        self.wrote(written);
         self.pending.push(Words {
             text: text.to_owned(),
             before,
             heard: false,
             id,
+            files: files.to_vec(),
+            told: None,
         });
         if let Some(id) = id {
-            if self.given.len() == REMEMBERED {
-                self.given.pop_front();
-            }
-            self.given.push_back(id);
+            self.give(id);
         }
+    }
+
+    /// The words just written down go with `told`. It is known by its own id from now on, so that it is not said by
+    /// itself as well.
+    pub(crate) fn told(&mut self, id: Uuid, told: &str) {
+        if let Some(words) = self.pending.last_mut() {
+            words.told = Some(told.to_owned());
+        }
+        self.give(id);
+    }
+
+    fn give(&mut self, id: Uuid) {
+        if self.given.len() == REMEMBERED {
+            self.given.pop_front();
+        }
+        self.given.push_back(id);
     }
 
     /// The words of this id that the agent has not read.
@@ -305,13 +339,13 @@ mod tests {
             approval: vera_omp::Approval::Always,
         };
         let mut journal = Journal::new(job);
-        journal.said("ok", &Saved::default(), None);
+        journal.said("ok", "ok", &Saved::default(), None, &[]);
         // omp has saved the first, which still waits here to be marked.
         let saved = Saved {
             words: vec!["ok".into()],
             ..Saved::default()
         };
-        journal.said("ok", &saved, None);
+        journal.said("ok", "ok", &saved, None, &[]);
         let places: Vec<usize> = journal.pending.iter().map(|w| w.before).collect();
         assert_eq!(places, [0, 1]);
     }

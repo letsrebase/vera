@@ -11,6 +11,8 @@
 		messages: {},
 		returned: [],
 		drafts: {},
+		/* The files that wait in each field. */
+		attached: {},
 		connection: "online",
 		access: { is: "signed_in" },
 		account_of: {
@@ -64,6 +66,8 @@
 	const callbacks = new Map();
 	const watches = new Map();
 	const calls = [];
+	/* The bytes of what was attached here: gone when the page is loaded again, as the names are not. */
+	const contents = new Map();
 	let next = 1;
 	state.sent ??= 0;
 	/* The idle time of the browser, given out by the test one piece at a time. */
@@ -88,14 +92,27 @@
 				state: "removed",
 				back_at: null,
 				by_use: false,
+				images: null,
 			};
+		/* Which of them takes pictures is the server's to say: a model here does not where it is seeded so. */
+		const unseeing = (chain) => {
+			const model = chain.find((one) => one.state === "ready");
+			if (model?.images !== false) return null;
+			const other = state.offered.find((one) => one.images && one.state === "ready");
+			const rest = chain.filter((one) => one !== model);
+			const instead = other && {
+				model: other,
+				chain: [other.pick, model.pick, ...rest.map((one) => one.pick)],
+			};
+			return { model, instead: instead ?? null };
+		};
 		return {
 			choice,
 			own: Boolean(agent && state.choices[agent]),
-			rows: ["chat", "complex", "simple", "reviewer", "check"].map((kind) => ({
-				kind,
-				chain: (choice.chains[kind] ?? state.profiles[choice.profile]?.[kind] ?? []).map(shown),
-			})),
+			rows: ["chat", "complex", "simple", "reviewer", "check"].map((kind) => {
+				const chain = (choice.chains[kind] ?? state.profiles[choice.profile]?.[kind] ?? []).map(shown);
+				return { kind, chain, unseeing: unseeing(chain) };
+			}),
 			offered: state.offered,
 			unlisted: false,
 			paid_goes_on: state.paidGoesOn,
@@ -118,7 +135,7 @@
 				unsent: (state.messages[c.id] ?? []).filter((m) => m.state === "waiting").length,
 			}))
 			.sort((a, b) => b.at - a.at),
-		returned: state.returned,
+		returned: state.returned.map((r) => ({ files: [], ...r })),
 		sent: state.sent,
 	});
 	const each = (what, say) => {
@@ -213,13 +230,67 @@
 	const commands = {
 		about: () => ({ version: "0.0.0", protocol: 1 }),
 		permissions: () => state.permissions ?? { mode: "auto" },
+		rules: () => state.rules ?? [],
+		forget_rule: ({ rule }) => {
+			state.rules = (state.rules ?? []).filter((one) => one.id !== rule);
+			save();
+		},
 		set_permissions: ({ defaults }) => {
 			state.permissions = defaults;
 			save();
 		},
-		limits: () => ({ message: seed.longest ?? 262144, title: 200 }),
+		limits: () => ({ message: seed.longest ?? 262144, title: 200, file: 26214400, files: 10 }),
 		drafts: () =>
-			Object.entries(state.drafts).map(([conversation, text]) => ({ conversation: conversation || null, text })),
+			[...new Set([...Object.keys(state.drafts), ...Object.keys(state.attached)])].map((field) => ({
+				conversation: field || null,
+				text: state.drafts[field] ?? "",
+				files: state.attached[field] ?? [],
+			})),
+		/* The bytes of a file are the body of the call; its name and field are its headers, as the app sends them. */
+		attach_file: (body, { headers }) => {
+			const name = decodeURIComponent(headers.name);
+			const field = headers.field ?? "";
+			const held = state.attached[field] ?? [];
+			if (body.byteLength > 26214400 || held.length >= 10) throw "too_long";
+			const ends = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+			const media = { png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", pdf: "pdf" }[ends] ?? "other";
+			const file = { id: `f${Date.now()}-${next++}`, name, bytes: body.byteLength, media };
+			contents.set(file.id, new Uint8Array(body).slice().buffer);
+			state.attached[field] = [...held, file];
+			save();
+			return file;
+		},
+		detach_file: ({ file }) => {
+			for (const [field, held] of Object.entries(state.attached)) {
+				state.attached[field] = held.filter((f) => f.id !== file);
+				if (!state.attached[field].length) delete state.attached[field];
+			}
+			save();
+		},
+		move_files: ({ from, to }) => {
+			const moved = state.attached[from ?? ""] ?? [];
+			if (!moved.length) return;
+			state.attached[to ?? ""] = [...(state.attached[to ?? ""] ?? []), ...moved];
+			delete state.attached[from ?? ""];
+			save();
+		},
+		refill_files: ({ field, files }) => {
+			const key = field ?? "";
+			const again = files.map((file) => ({ ...file, id: `f${Date.now()}-${next++}` }));
+			state.attached[key] = [...(state.attached[key] ?? []), ...again];
+			save();
+			return again;
+		},
+		file_content: ({ file }) => {
+			const held = contents.get(file.id) ?? seed.contents?.[file.id];
+			if (!held) throw "offline";
+			if (typeof held !== "string") return held.slice(0);
+			return Uint8Array.from(atob(held), (c) => c.charCodeAt(0)).buffer;
+		},
+		save_file: () => "/Users/luca/Downloads/file",
+		show_file: () => null,
+		open_file: () => null,
+		drag_file: () => null,
 		set_draft: ({ conversation, text }) => {
 			if (text) state.drafts[conversation ?? ""] = text;
 			else delete state.drafts[conversation ?? ""];
@@ -288,6 +359,8 @@
 		stop: ({ conversation }) => act(conversation, { do: "stop", after: 0 }),
 		decide: ({ conversation, request, decision }) => act(conversation, { do: "decide", request, decision }),
 		answer: ({ conversation, request, answers }) => act(conversation, { do: "answer", request, answers }),
+		answer_offer: ({ conversation, request, given }) => act(conversation, { do: "answer_offer", request, given }),
+		work_in: ({ conversation, request, folder }) => act(conversation, { do: "work_in", request, folder }),
 		dismiss_question: ({ conversation, request }) => act(conversation, { do: "dismiss", request }),
 		stop_running: ({ conversation, running }) => act(conversation, { do: "stop_running", running }),
 		open_step: ({ step }) => (offline() ? null : (state.details?.[step] ?? null)),
@@ -302,7 +375,11 @@
 		/* The message is kept and the field it came from is emptied together. */
 		say: ({ conversation, text, field }) => {
 			// No field at all for words that were typed nowhere: `null` is the one that starts a conversation.
-			if (field !== undefined) delete state.drafts[field ?? ""];
+			const files = field === undefined ? [] : (state.attached[field ?? ""] ?? []);
+			if (field !== undefined) {
+				delete state.drafts[field ?? ""];
+				delete state.attached[field ?? ""];
+			}
 			if (!offline()) state.sent++;
 			state.messages[conversation] ??= [];
 			const messages = state.messages[conversation];
@@ -313,6 +390,8 @@
 				at: Date.now(),
 				text,
 				state: offline() ? "waiting" : { over: "done" },
+				files,
+				sending: offline() && files.length ? 0 : null,
 			});
 			const talk = state.conversations.find((c) => c.id === conversation);
 			if (talk) talk.at = Date.now();
@@ -524,8 +603,9 @@
 		resume_model_sign_ins: () => null,
 		/* A way with a warning starts only once it is accepted; what the sign-in then shows, the test says. */
 		start_model_sign_in: ({ way, replaces, acceptRisk }) => {
-			const of = state.providers.find((p) => p.ways.some((w) => w.id === way));
-			const warning = of.ways.find((w) => w.id === way).warning;
+			const all = (p) => [...p.ways, ...p.others];
+			const of = state.providers.find((p) => all(p).some((w) => w.id === way));
+			const warning = all(of).find((w) => w.id === way).warning;
 			if (warning && !acceptRisk) return { is: "risk", warning };
 			const id = `s${next++}`;
 			state.signIns.push({
@@ -599,7 +679,7 @@
 		unregisterCallback(id) {
 			callbacks.delete(id);
 		},
-		async invoke(command, args = {}) {
+		async invoke(command, args = {}, options) {
 			calls.push([command, args]);
 			if (seed.silent?.includes(command)) return new Promise(() => {});
 			const wait = seed.slow?.[command];
@@ -612,7 +692,7 @@
 					? command === "watch_model_sign_ins"
 						? followed(args.to)
 						: await bridged(command, args)
-					: commands[command](args);
+					: commands[command](args, options);
 			if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
 			return answer;
 		},
@@ -637,7 +717,7 @@
 				let first;
 				messages.forEach((message, at) => {
 					if (message.state !== "waiting") return;
-					messages[at] = { ...message, state: { over: "done" } };
+					messages[at] = { ...message, state: { over: "done" }, sending: null };
 					state.sent++;
 					first ??= at;
 				});

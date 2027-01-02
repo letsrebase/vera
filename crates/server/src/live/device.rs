@@ -32,8 +32,8 @@ use tokio::{
 };
 use vera_database::{Database, Error, Note, Session, StartWith};
 use vera_protocol::{
-    Asked, ConversationId, FromDevice, LONGEST_MESSAGE, LONGEST_TITLE, MessageId, Refusal,
-    TOO_MANY_CONNECTIONS, ToDevice, VERSION, What, Where,
+    Asked, ConversationId, FromDevice, LONGEST_MESSAGE, LONGEST_TITLE, MOST_FILES, MessageId,
+    Refusal, Space, TOO_MANY_CONNECTIONS, ToDevice, VERSION, What, Where,
 };
 
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
@@ -83,15 +83,19 @@ fn admit(request: FromDevice) -> Queued {
             conversation,
             message,
             ref text,
+            ref files,
         }
         | FromDevice::Queue {
             conversation,
             message,
             ref text,
-        } if text.len() > LONGEST_MESSAGE => Queued::TooLong(Asked::Message {
-            conversation,
-            message,
-        }),
+            ref files,
+        } if text.len() > LONGEST_MESSAGE || files.len() > MOST_FILES => {
+            Queued::TooLong(Asked::Message {
+                conversation,
+                message,
+            })
+        }
         FromDevice::Start {
             conversation,
             ref title,
@@ -158,6 +162,16 @@ fn asked(request: &FromDevice) -> Asked {
             action,
             ..
         }
+        | FromDevice::AnswerOffer {
+            conversation,
+            action,
+            ..
+        }
+        | FromDevice::WorkIn {
+            conversation,
+            action,
+            ..
+        }
         | FromDevice::SetMode {
             conversation,
             action,
@@ -184,6 +198,10 @@ fn asked(request: &FromDevice) -> Asked {
 struct Inbox {
     news: Mutex<News>,
     some: Notify,
+    /// What the person is in their spaces, as the `Welcome` said it: nothing until then.
+    welcomed: watch::Sender<Option<Vec<Space>>>,
+    /// A note said that it changed.
+    member: Notify,
 }
 
 struct Device {
@@ -222,9 +240,11 @@ pub async fn serve(
     let inbox = Inbox::default();
     let heard = AtomicBool::new(false);
     let (requests, waiting) = mpsc::channel(WAITING_REQUESTS);
+    let (db, account) = (device.db.clone(), device.account.clone());
     let ended = tokio::select! {
         never = read(incoming, requests, &heard) => match never {},
         never = hear(notes, session, &inbox, &seat.closing) => match never {},
+        never = member(db, session, &account, &inbox, &seat.closing) => match never {},
         ended = device.run(waiting, &inbox, &heard) => ended,
     };
     let Err(end) = ended;
@@ -276,7 +296,7 @@ async fn read(
 }
 
 /// Takes every change as it comes, whatever the device is busy with, and says when the connection has to end: the
-/// session is closed or over, or what the person is in a space changed.
+/// session is closed or over, or changes were lost.
 async fn hear(
     mut notes: broadcast::Receiver<Note>,
     session: Session,
@@ -296,7 +316,7 @@ async fn hear(
             Note::Session { session: closed } if closed == session.id => {
                 break (close_code::POLICY, "the session is closed");
             }
-            Note::Membership { account } if account == session.account => break AGAIN,
+            Note::Membership { account } if account == session.account => inbox.member.notify_one(),
             note => {
                 if lock(&inbox.news).hear(note, session.account) {
                     inbox.some.notify_one();
@@ -306,6 +326,37 @@ async fn hear(
     };
     close(closing, why);
     future::pending().await
+}
+
+/// Ends the connection when what the person is in a space changed, so that the device asks again. A note may be of a
+/// change made before this connection read its spaces and arrive after, as when the account was made a moment ago:
+/// only a difference from what the `Welcome` said ends it.
+async fn member(
+    db: Database,
+    session: Session,
+    account: &Account,
+    inbox: &Inbox,
+    closing: &watch::Sender<Option<Closing>>,
+) -> Infallible {
+    let mut welcomed = inbox.welcomed.subscribe();
+    loop {
+        inbox.member.notified().await;
+        // The sender is in the inbox, which outlives this.
+        let _ = welcomed.wait_for(Option::is_some).await;
+        let now = loop {
+            let now = {
+                let _turn = turn(account).await;
+                db.spaces(session.account).await
+            };
+            match now {
+                Err(Error::Busy) => time::sleep(BUSY_AGAIN).await,
+                now => break now,
+            }
+        };
+        if now.ok().as_ref() != welcomed.borrow().as_ref() {
+            close(closing, AGAIN);
+        }
+    }
 }
 
 /// Waits for a turn of the account in the database.
@@ -430,6 +481,7 @@ impl Device {
             }
         };
         self.told = rest.iter().map(|c| (c.id, c.last)).collect();
+        inbox.welcomed.send_replace(Some(spaces.clone()));
         // Sent after the list, which they belong to.
         {
             let mut news = lock(&inbox.news);
@@ -550,10 +602,13 @@ impl Device {
                 conversation,
                 message,
                 text,
+                files,
             } => {
                 let said = {
                     let _turn = turn(&self.account).await;
-                    self.db.say(account, conversation, message, &text).await
+                    self.db
+                        .words(account, conversation, message, &text, &files, false)
+                        .await
                 };
                 match said {
                     Ok(n) => self.taken(conversation, message, n).await,
@@ -564,10 +619,13 @@ impl Device {
                 conversation,
                 message,
                 text,
+                files,
             } => {
                 let queued = {
                     let _turn = turn(&self.account).await;
-                    self.db.queue(account, conversation, message, &text).await
+                    self.db
+                        .words(account, conversation, message, &text, &files, true)
+                        .await
                 };
                 match queued {
                     Ok(n) => self.taken(conversation, message, n).await,
@@ -599,6 +657,8 @@ impl Device {
             | FromDevice::Answer { .. }
             | FromDevice::Dismiss { .. }
             | FromDevice::StopRunning { .. }
+            | FromDevice::AnswerOffer { .. }
+            | FromDevice::WorkIn { .. }
             | FromDevice::SetMode { .. }
             | FromDevice::SetFolder { .. }
             | FromDevice::Seen { .. }) => {
@@ -641,6 +701,8 @@ impl Device {
             | FromDevice::Decide { .. }
             | FromDevice::Answer { .. }
             | FromDevice::Dismiss { .. }
+            | FromDevice::AnswerOffer { .. }
+            | FromDevice::WorkIn { .. }
             | FromDevice::SetMode { .. }
             | FromDevice::SetFolder { .. }
             // Only words that wait for an agent can be taken back: another device of the person wrote them.
@@ -909,6 +971,25 @@ async fn act(db: &Database, session: Session, request: FromDevice) -> Result<(),
             action,
             running,
         } => db.stop_running(me, conversation, action, &running).await,
+        FromDevice::WorkIn {
+            conversation,
+            action,
+            request,
+            folder,
+        } => {
+            let from = from().await?;
+            db.work_in(me, conversation, action, request, folder, &from)
+                .await
+        }
+        FromDevice::AnswerOffer {
+            conversation,
+            action,
+            request,
+            given,
+        } => {
+            db.answer_offer(me, conversation, action, request, given)
+                .await
+        }
         FromDevice::SetMode {
             conversation,
             action,
@@ -941,6 +1022,7 @@ mod tests {
             conversation,
             message,
             text: "a".repeat(length),
+            files: Vec::new(),
         };
         let longest = say(LONGEST_MESSAGE);
         assert_eq!(admit(longest.clone()), Queued::Request(longest));

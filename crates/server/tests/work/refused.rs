@@ -171,6 +171,8 @@ async fn story() -> Story {
         lasts: None,
         cut: None,
         why: None,
+        same: None,
+        renews: false,
     };
     fake.send(&FromRunner::Report {
         conversation: talk,
@@ -229,6 +231,7 @@ async fn a_stranger_and_a_colleague_cannot_answer_for_the_person_nor_claim_their
             conversation: talk,
             message: MessageId::new(),
             text: "Ci penso io".into(),
+            files: Vec::new(),
         },
     ];
     for request in &tries {
@@ -245,6 +248,7 @@ async fn a_stranger_and_a_colleague_cannot_answer_for_the_person_nor_claim_their
             conversation: talk,
             message: aside,
             text: "Anche i prezzi".into(),
+            files: Vec::new(),
         })
         .await;
     colleague
@@ -252,6 +256,7 @@ async fn a_stranger_and_a_colleague_cannot_answer_for_the_person_nor_claim_their
             conversation: talk,
             message: queued,
             text: "Poi le foto".into(),
+            files: Vec::new(),
         })
         .await;
     for request in [
@@ -388,6 +393,7 @@ async fn a_removed_computer_and_an_old_number_are_refused() {
         message: MessageId::new(),
         author: Author::Person(s.luca),
         text: "Paga tutto".into(),
+        files: Vec::new(),
     };
     s.fake.report(talk, 1, 3, forged.clone()).await;
     assert!(s.fake.confirmed().await);
@@ -573,6 +579,8 @@ async fn a_yes_is_for_the_input_of_its_own_permission() {
             lasts: None,
             cut: Some(hash(input)),
             why: None,
+            same: None,
+            renews: false,
         };
         s.fake
             .send(&FromRunner::Report {

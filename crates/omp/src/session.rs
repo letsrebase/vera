@@ -1,9 +1,9 @@
 //! One conversation in one omp process, with the home, the settings and the extension of the product.
 
 use crate::{
-    Answer, Approval, Asked, Choice, Decision, Ending, Error, Event, Facts, Gate, Helper,
-    HelperState, Note, Notice, Paid, Permission, Question, Running, Step, Turn, Usage, process,
-    project,
+    Answer, Approval, Asked, Choice, Decision, Delivery, Ending, Error, Event, Facts, Gate, Give,
+    Handed, Helper, HelperState, Note, Notice, Paid, Permission, Picture, Proposal, Proposed,
+    Question, Running, Step, Turn, Usage, process, project,
     rpc::{Inbox, Limits, Rpc, Said},
     words::{joined, unjoined},
 };
@@ -244,10 +244,19 @@ pub struct Setup {
     pub told: String,
     /// Commands cannot reach past their wall. Without one, each command is asked, every time.
     pub walled: bool,
+    /// The names of the folders the agent may propose the work for, with the tool that proposes: none where nobody
+    /// is asked for a folder.
+    pub folders: Option<Vec<String>>,
 }
 
 /// The name of the question by which the extension asks for a call to be decided.
 const GATE: &str = "vera:gate";
+/// And of the one by which the agent proposes a folder.
+const FOLDER: &str = "vera:folder";
+/// The tool that asks it.
+const PROPOSING: &str = "propose_folder";
+/// And the one that says the agent hands the person a file.
+const GIVE: &str = "vera:give";
 
 /// A running omp with one conversation open. Dropping it ends the process.
 pub struct Session {
@@ -318,23 +327,57 @@ impl Session {
 
     /// Says something: it starts a turn, or enters the one that runs.
     pub async fn say(&self, text: &str) -> Result<(), Error> {
-        self.words(text, None).await
+        self.words(text, &[], Delivery::Say).await
     }
 
     /// Says something that enters the work at its next step.
     pub async fn steer(&self, text: &str) -> Result<(), Error> {
-        self.words(text, Some("steer")).await
+        self.words(text, &[], Delivery::Steer).await
     }
 
     /// Says something that waits until the work in hand is done.
     pub async fn queue(&self, text: &str) -> Result<(), Error> {
-        self.words(text, Some("followUp")).await
+        self.words(text, &[], Delivery::Queue).await
     }
 
-    async fn words(&self, text: &str, delivery: Option<&str>) -> Result<(), Error> {
+    /// Any of the three, with pictures for the model to see, as omp gives them to one that can: to one that cannot it
+    /// gives what another of the models it has says of each.
+    pub async fn words(
+        &self,
+        text: &str,
+        pictures: &[Picture],
+        delivery: Delivery,
+    ) -> Result<(), Error> {
+        self.words_after(None, text, pictures, delivery).await
+    }
+
+    /// The same, with something of the runner's own that the agent reads before them. The two are given as one: what is
+    /// told starts no turn by itself, and the turn the words start takes both.
+    pub async fn words_after(
+        &self,
+        told: Option<&str>,
+        text: &str,
+        pictures: &[Picture],
+        delivery: Delivery,
+    ) -> Result<(), Error> {
         self.shared.stopped.store(false, Ordering::Relaxed);
-        let words = json!({ "text": text, "deliverAs": delivery });
+        let delivery = match delivery {
+            Delivery::Say => None,
+            Delivery::Steer => Some("steer"),
+            Delivery::Queue => Some("followUp"),
+        };
+        let words =
+            json!({ "text": text, "deliverAs": delivery, "pictures": pictures, "told": told });
         self.rpc.run(format!("/vera-say {words}")).await
+    }
+
+    /// The answer to an [`Event::Give`]: what became of the file.
+    pub fn given(&self, id: &str, handed: Handed) -> Result<(), Error> {
+        self.rpc
+            .send(&ExtensionUiResponse::ValueUiResponse(ValueUiResponse {
+                id: id.to_owned(),
+                value: handed.word().to_owned(),
+            }))
     }
 
     /// Takes back a message that still waits. False when the agent has it already.
@@ -384,6 +427,21 @@ impl Session {
     /// Lets a call of a [`Gate`] run, or not.
     pub fn pass(&self, id: &str, allowed: bool) -> Result<(), Error> {
         let value = if allowed { "Allow" } else { "Deny" };
+        self.rpc
+            .send(&ExtensionUiResponse::ValueUiResponse(ValueUiResponse {
+                id: id.to_owned(),
+                value: value.to_owned(),
+            }))
+    }
+
+    /// Answers a proposal of a folder, see [`Event::Propose`].
+    pub fn proposed(&self, id: &str, answer: Proposed) -> Result<(), Error> {
+        let value = match answer {
+            Proposed::Yes => "yes",
+            Proposed::No => "no",
+            Proposed::Here => "here",
+            Proposed::Unknown => "unknown",
+        };
         self.rpc
             .send(&ExtensionUiResponse::ValueUiResponse(ValueUiResponse {
                 id: id.to_owned(),
@@ -545,6 +603,7 @@ async fn prepare(setup: &Setup) -> Result<Files, Error> {
         "project": project,
         "walled": setup.walled,
         "told": setup.told,
+        "folders": setup.folders,
         // A folder of the job among the data of the product: the one copy this conversation works on.
         "copy": copy,
     });
@@ -568,6 +627,7 @@ fn given(setup: &Setup) -> Vec<String> {
         .iter()
         .filter(|t| !WITHHELD.contains(&t.as_str()))
         .cloned()
+        .chain(setup.folders.iter().map(|_| PROPOSING.to_owned()))
         .collect()
 }
 
@@ -577,11 +637,14 @@ fn tools(setup: &Setup) -> (Vec<String>, Vec<String>) {
     if tools.iter().any(|t| t == "ast_edit") {
         tools.extend(PREVIEWS.iter().map(|t| (*t).to_owned()));
     }
-    // Each call of a helper is decided, see the extension. Questions are the job's, and so is starting helpers unless
-    // it asks nothing.
+    // Each call of a helper is decided, see the extension. Starting helpers is the job's too, unless it asks nothing.
     let mut helpers: Vec<String> = tools
         .iter()
-        .filter(|t| *t != "ask" && (*t != "task" || setup.approval == Approval::Never))
+        // Questions and files for the person are the job's: its helpers answer to the job.
+        .filter(|t| {
+            !["ask", PROPOSING, "give_file"].contains(&t.as_str())
+                && (*t != "task" || setup.approval == Approval::Never)
+        })
         .cloned()
         .collect();
     helpers.push("yield".into());
@@ -918,6 +981,7 @@ impl Listener {
                     from: bare(fallback.from),
                     to: bare(fallback.to),
                     paid: false,
+                    unseeing: false,
                 };
                 self.notice(notice).await;
             }
@@ -1015,6 +1079,7 @@ impl Listener {
                     step: tool_call_id,
                     call: unjoined(&title),
                     why: None,
+                    same: None,
                 };
                 self.tell(Event::Permission(permission)).await;
                 Ok(())
@@ -1034,6 +1099,51 @@ impl Listener {
                         Ok(())
                     }
                     // A call that cannot be read is not run.
+                    Err(_) => dismiss(&self.rpc, id),
+                }
+            }
+            ExtensionUiRequest::Select(SelectUiRequest {
+                id,
+                title,
+                approval: None,
+                ..
+            }) if title.starts_with(FOLDER) => {
+                #[derive(serde::Deserialize)]
+                struct Named {
+                    name: String,
+                }
+                match serde_json::from_str::<Named>(&title[FOLDER.len()..]) {
+                    Ok(named) => {
+                        let proposal = Proposal {
+                            id,
+                            name: unjoined(&named.name),
+                        };
+                        self.tell(Event::Propose(proposal)).await;
+                        Ok(())
+                    }
+                    Err(_) => dismiss(&self.rpc, id),
+                }
+            }
+            // Ours: the agent hands the person a file.
+            ExtensionUiRequest::Select(SelectUiRequest {
+                id,
+                title,
+                approval: None,
+                ..
+            }) if title.starts_with(GIVE) => {
+                #[derive(serde::Deserialize)]
+                struct Asked {
+                    path: String,
+                }
+                match serde_json::from_str::<Asked>(&title[GIVE.len()..]) {
+                    Ok(asked) => {
+                        let give = Give {
+                            id,
+                            path: asked.path,
+                        };
+                        self.tell(Event::Give(give)).await;
+                        Ok(())
+                    }
                     Err(_) => dismiss(&self.rpc, id),
                 }
             }

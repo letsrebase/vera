@@ -4,7 +4,7 @@
 /* No wait is still. Every known waiting state of the app is brought up and looked at twice, a while apart: what says
    that something is going on must have changed, also with less motion. */
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Page } from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 import { describe, expect, test } from "vitest";
 import {
 	announced,
@@ -76,6 +76,8 @@ const row = (page: Page, title: string) =>
 	}, title);
 
 const team = { agents: [ELIA], computers: [PORTATILE] };
+const VIDEO = { id: "v1", name: "Sopralluogo.mov", bytes: 18_000_000, media: "other" };
+const PHOTO = { id: "p1", name: "Cantiere.jpg", bytes: 240_000, media: "jpeg" };
 const signIn = (more: object) => ({
 	sign_in: {
 		id: "s1",
@@ -119,7 +121,7 @@ const NEW = { is: "new", suggested: "Luca Ferri" };
 const SAID = "main > div > p > [data-wait]";
 const connect = async (page: Page) => {
 	await settings(page);
-	const tile = await page.waitForSelector("section[aria-labelledby=connect] button ::-p-text(Copilot)");
+	const tile = await page.waitForSelector("[data-setting=connect] button ::-p-text(Gemini)");
 	await tile?.click();
 };
 
@@ -149,7 +151,7 @@ const STATES: Record<string, State> = {
 	"a connection being started": {
 		seed: { state: models({ signIns: [] }), slow: { start_model_sign_in: 60_000 } },
 		go: connect,
-		mark: "section[aria-labelledby=connect] > div > p > [data-wait]",
+		mark: "[data-setting=connect] > div > p > [data-wait]",
 	},
 	"the app opening, before it knows who is here": {
 		seed: { state: world(), silent: ["watch_access"] },
@@ -250,6 +252,33 @@ const STATES: Record<string, State> = {
 		},
 		mark: 'button[aria-label="Invia"] > [data-wait]',
 	},
+	"a file being taken into a field": {
+		seed: { state: world(), slow: { attach_file: 60_000 } },
+		go: async (page) => {
+			await openTalk(page, "Visita al cantiere");
+			const chooser = await page.waitForSelector("input[type=file]");
+			await (chooser as ElementHandle<HTMLInputElement>).uploadFile(import.meta.filename);
+		},
+		mark: "[data-wait-of] [data-wait]",
+	},
+	"a message sending its file": {
+		seed: {
+			state: world({
+				connection: "offline",
+				messages: { c2: [{ ...mine("m9", "Arrivo", "waiting"), files: [VIDEO], sending: 40 }] },
+			}),
+		},
+		go: (page) => openTalk(page, "Visita al cantiere"),
+		mark: "main [data-wait-of] [data-wait]",
+	},
+	"a picture of a conversation arriving": {
+		seed: {
+			state: world({ messages: { c2: [{ ...mine("m9", "Guarda"), files: [PHOTO] }] } }),
+			silent: ["file_content"],
+		},
+		go: (page) => openTalk(page, "Visita al cantiere"),
+		mark: "main [data-wait-of] [data-wait]",
+	},
 	"a work being stopped": {
 		seed: { state: atWork([], working()) },
 		go: async (page) => {
@@ -282,6 +311,7 @@ const STATES: Record<string, State> = {
 		seed: { state: world(), silent: ["look_computer"] },
 		go: async (page) => {
 			await settings(page, "Dispositivi");
+			await press(page, "Collega un computer");
 			await page.type("section[aria-labelledby=join] input", "ABCD");
 			await page.keyboard.press("Enter");
 		},
@@ -321,7 +351,7 @@ const STATES: Record<string, State> = {
 	"an account being connected": {
 		seed: { state: world({ accounts: [], providers: [], signIns: [signIn({})] }) },
 		go: (page) => settings(page),
-		mark: "section[aria-labelledby=connecting] [data-wait]",
+		mark: "section[data-status] [data-wait]",
 	},
 	"a fingerprint being kept": {
 		seed: { state: world(), silent: ["save_finger"] },
@@ -406,7 +436,7 @@ const FAILURES: Record<string, Failing> = {
 	"a connection to a provider": {
 		seed: failing(models({ signIns: [] }), "start_model_sign_in", "offline"),
 		go: connect,
-		mark: "section[aria-labelledby=connect] [data-wait]",
+		mark: "[data-setting=connect] [data-wait]",
 		says: "connessione",
 	},
 	"who is here": {
@@ -500,6 +530,7 @@ const FAILURES: Record<string, Failing> = {
 		seed: failing(world(), "look_computer", "expired"),
 		go: async (page) => {
 			await settings(page, "Dispositivi");
+			await press(page, "Collega un computer");
 			await page.type("section[aria-labelledby=join] input", "ABCD");
 			await page.keyboard.press("Enter");
 		},
@@ -545,7 +576,7 @@ const FAILURES: Record<string, Failing> = {
 			}),
 		},
 		go: (page) => settings(page),
-		mark: "section[aria-labelledby=connecting] [data-wait]",
+		mark: "section[data-status] [data-wait]",
 		says: "Claude",
 	},
 	"what was pasted": {
@@ -568,11 +599,11 @@ const FAILURES: Record<string, Failing> = {
 		),
 		go: async (page) => {
 			await settings(page);
-			await page.waitForSelector("section[aria-labelledby=connecting] form input");
-			await page.type("section[aria-labelledby=connecting] form input", "abc");
+			await page.waitForSelector("section[data-status] form input");
+			await page.type("section[data-status] form input", "abc");
 			await page.keyboard.press("Enter");
 		},
-		mark: "section[aria-labelledby=connecting] form [data-wait]",
+		mark: "section[data-status] form [data-wait]",
 		says: "connessione",
 	},
 	"the rest of a step": {
@@ -592,7 +623,7 @@ const FAILURES: Record<string, Failing> = {
 		go: async (page) => {
 			await settings(page, "Dispositivi");
 			await page.click('button[aria-label="Esci da questo dispositivo"]');
-			await press(page, "Esci", "dialog button");
+			await press(page, "Esci", "[data-inline] button");
 		},
 		mark: "[data-wait]",
 		says: "connessione",
@@ -602,7 +633,7 @@ const FAILURES: Record<string, Failing> = {
 		go: async (page) => {
 			await settings(page, "Dispositivi");
 			await press(page, "Cancellala");
-			await press(page, "Cancellala", "dialog button");
+			await press(page, "Cancellala", "[data-inline] button");
 		},
 		mark: "main [data-wait]",
 		says: "non si è potuta cancellare",
@@ -663,7 +694,7 @@ test("a wait is said to who does not see it, and a busy button keeps its name", 
 	const page = await open({ state: world(), silent: ["devices"], slow: { create_agent: 60_000 } });
 	await settings(page, "Dispositivi");
 	await announced(page, "Carico i dispositivi…");
-	await press(page, "Chiudi");
+	await press(page, "Torna a Vera");
 	await press(page, "Nuovo agente");
 	await page.locator("main form input[type=text]").fill("Ada");
 	await press(page, "Crea Ada");

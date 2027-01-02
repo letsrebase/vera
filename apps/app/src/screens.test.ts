@@ -60,6 +60,38 @@ const ME = {
 	another: false,
 	waiting: [],
 };
+/** A conversation at work on a computer that shares one folder: what gives a card the whole path. */
+const SHARING = working({
+	now: {
+		computer: {
+			...PORTATILE,
+			machine: {
+				version: "1.0.0",
+				system: "macOS",
+				power: null,
+				sleeps_after: null,
+				free: null,
+				update_failed: null,
+				engine_missing: null,
+				folders: [
+					{
+						path: "/Users/luca/Progetti/studio-nord-sito",
+						work: true,
+						usual: false,
+						repository: true,
+						missing: false,
+						not_shared: null,
+					},
+				],
+			},
+		},
+		without: null,
+		working: true,
+		doing: null,
+		helpers: [],
+	},
+});
+
 const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en"): Promise<void> }> = {
 	"new-and-list": { seed: { state: world({ drafts: { c2: "Domanda" } }) } },
 	empty: { seed: { state: {} } },
@@ -462,8 +494,101 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 			await has(page, "luca@example.com");
 		},
 	},
+	"folder-proposed": {
+		seed: {
+			state: atWork(
+				[
+					did("m2", {
+						did: "request",
+						request: "f1",
+						ask: {
+							kind: "folder",
+							name: "studio-nord-sito",
+							path: "Progetti/studio-nord-sito",
+							copy: true,
+						},
+						closed: null,
+					}),
+					did("m2", {
+						did: "request",
+						request: "f2",
+						ask: { kind: "folder", name: "Foto cantiere", path: null, copy: false },
+						closed: null,
+					}),
+				],
+				SHARING,
+			),
+		},
+		go: (page) => openTalk(page, "Catalogo di primavera"),
+	},
+	// On the computer itself, a folder not shared yet is chosen from the card.
+	"folder-chooser": {
+		seed: {
+			state: atWork(
+				[
+					did("m2", {
+						did: "request",
+						request: "f2",
+						ask: { kind: "folder", name: "Foto cantiere", path: null, copy: false },
+						closed: null,
+					}),
+				],
+				SHARING,
+				{ local: { id: PORTATILE.id, folders: [] } },
+			),
+		},
+		go: (page) => openTalk(page, "Catalogo di primavera"),
+	},
+	"rule-offer": {
+		seed: {
+			state: atWork([
+				permission("m2", "r1"),
+				did("m2", {
+					did: "offer",
+					request: "r1",
+					act: { act: "command", line: "pnpm test --filter catalogo -- --reporter=verbose" },
+					folder: "studio-nord-sito",
+					until: NOW + 30 * 86_400_000,
+					given: null,
+				}),
+				did("m2", {
+					did: "offer",
+					request: "r0",
+					act: { act: "change", file: "pagine/catalogo.html" },
+					folder: "studio-nord-sito",
+					until: NOW + 30 * 86_400_000,
+					given: true,
+				}),
+			]),
+		},
+		go: (page) => openTalk(page, "Catalogo di primavera"),
+	},
 	"settings-permissions": {
-		seed: { state: world({ permissions: { mode: "yolo" } }) },
+		seed: {
+			state: world({
+				permissions: { mode: "yolo" },
+				rules: [
+					{
+						id: "k1",
+						act: { act: "command", line: "pnpm test --filter catalogo -- --reporter=verbose" },
+						folder: "/Users/luca/Progetti/studio-nord-sito",
+						computer: "Portatile",
+						agent: "Elia",
+						until: NOW + 30 * 86_400_000,
+						used: 12,
+					},
+					{
+						id: "k2",
+						act: { act: "change", file: "pagine/catalogo.html" },
+						folder: "/Users/luca/Progetti/studio-nord-sito",
+						computer: "Portatile",
+						agent: "Ada",
+						until: NOW + 12 * 86_400_000,
+						used: 0,
+					},
+				],
+			}),
+		},
 		async go(page, lang) {
 			await settings(page, lang);
 			await press(page, lang === "it" ? "Permessi" : "Permissions", "[data-settings-pages] button");
@@ -521,7 +646,7 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 		async go(page, lang) {
 			await device(page, lang);
 			await press(page, lang === "it" ? "Esci da questo dispositivo" : "Sign out of this device");
-			await page.waitForSelector("dialog[open]");
+			await page.waitForSelector("[data-inline]");
 		},
 	},
 	"computer-asks": {
@@ -541,6 +666,7 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 		},
 		async go(page, lang) {
 			await device(page, lang);
+			await press(page, lang === "it" ? "Collega un computer" : "Connect a computer");
 			await page.type('input[autocapitalize="characters"]', "ABCD-EFGH");
 			await page.keyboard.press("Enter");
 			await has(page, "192.0.2.14");
@@ -551,8 +677,8 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 		async go(page, lang) {
 			await device(page, lang);
 			await press(page, lang === "it" ? "Scollega iPhone" : "Sign out iPhone");
-			await page.waitForSelector("dialog[open]");
-			await press(page, lang === "it" ? "Scollega" : "Sign out", "dialog[open] button");
+			await page.waitForSelector("[data-inline]");
+			await press(page, lang === "it" ? "Scollega" : "Sign out", "[data-inline] button");
 			await has(page, "Server di casa");
 		},
 	},
@@ -602,8 +728,8 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 test("a folder shared with the agents is taken back from the devices page", async () => {
 	const page = await show("computers-and-undone", { lang: "it" });
 	await press(page, "Smetti di condividere /srv/studio-nord/listini");
-	await page.waitForSelector("dialog[open]");
-	await press(page, "Smetti di condividere", "dialog[open] button");
+	await page.waitForSelector("[data-inline]");
+	await press(page, "Smetti di condividere", "[data-inline] button");
 	await page.waitForFunction(() => !document.body.textContent?.includes("listini"));
 	await page.close();
 });

@@ -41,7 +41,7 @@ async function settings(page: Page, lang: Lang = "it") {
 	await press(page, lang === "it" ? "Il tuo menu" : "Your menu");
 	await page.click("[role=menu] button:last-child");
 	await page.waitForSelector("[data-settings-pages]");
-	await press(page, lang === "it" ? "Modelli e account" : "Models and accounts", "[data-settings-pages] button");
+	await press(page, lang === "it" ? "Modelli" : "Models", "[data-settings-pages] button");
 }
 
 async function onModels(seed: Seeded = { state: models() }, shown: Shown = {}) {
@@ -55,9 +55,10 @@ async function onModels(seed: Seeded = { state: models() }, shown: Shown = {}) {
 async function holding(page: Page, words: string) {
 	const button = await page.waitForFunction(
 		(words) =>
-			[...document.querySelectorAll<HTMLButtonElement>("main button, dialog[open] button")].find(
+			[...document.querySelectorAll<HTMLButtonElement>("main button")].find(
 				// The chains of the choice name models of the same providers: they are not what is meant.
-				(b) => b.textContent?.includes(words) && b.offsetParent !== null && !b.closest("[aria-labelledby=choices]"),
+				(b) =>
+					b.textContent?.includes(words) && b.offsetParent !== null && !b.closest("article, [aria-labelledby=choices]"),
 			),
 		{},
 		words,
@@ -80,16 +81,61 @@ const profile = async (page: Page, words: string) => {
 	await (found.asElement() as ElementHandle<Element>).click();
 };
 
-/** Presses a drawing on one account's card: its name is the same on every card, and the card says of which it is. */
-const onAccount = (page: Page, id: string, name: string) =>
-	page.click(`article[aria-labelledby=account-${id}] button[aria-label="${name}"]`);
+/** Opens a fold by the words in its head. */
+async function unfold(page: Page, title: string) {
+	const head = await page.waitForFunction(
+		(title) =>
+			[...document.querySelectorAll<HTMLButtonElement>("main button[aria-expanded]")].find(
+				(b) => b.querySelector("b")?.textContent === title,
+			),
+		{},
+		title,
+	);
+	const element = head.asElement() as ElementHandle<HTMLButtonElement>;
+	if ((await element.evaluate((b) => b.ariaExpanded)) === "false") await element.click();
+}
 
-const dialog = (page: Page) => page.$eval("dialog[open]", (e) => (e as HTMLElement).innerText);
+/** Opens one account's row and presses what it holds. */
+async function onAccount(page: Page, id: string, name: string) {
+	const row = `article[data-account="${id}"]`;
+	const head = await page.waitForSelector(`${row} button[aria-expanded]`);
+	// By the keys: a sign-in drawing itself above moves the rows, and a pointer would land beside what it aims at.
+	if ((await head?.evaluate((b) => b.ariaExpanded)) === "false") {
+		await head?.focus();
+		await page.keyboard.press("Enter");
+	}
+	const button = await page.waitForFunction(
+		(row, name) =>
+			[...document.querySelectorAll<HTMLButtonElement>(`${row} button`)].find(
+				(b) => b.textContent?.trim() === name && b.offsetParent !== null,
+			),
+		{},
+		row,
+		name,
+	);
+	await (button.asElement() as ElementHandle<HTMLButtonElement>).focus();
+	await page.keyboard.press("Enter");
+}
+
+/** What is asked in a row just now. */
+const asked = async (page: Page) => {
+	await page.waitForSelector("[data-inline]");
+	return page.$eval("[data-inline]", (e) => (e as HTMLElement).innerText);
+};
+
+/** The id of the one sign-in the page shows, once it started one. */
+const begun = async (page: Page) => {
+	await page.waitForSelector("[data-status=working] h4");
+	return page.$eval("[data-status] h4", (e) => e.id.replace("sign-in-", ""));
+};
+
+/** What the core shows of a page that comes back to this device. */
+const HEARD = SIGN_INS.browser.sign_in;
 
 describe("connecting", () => {
 	test("offers every provider the server lists, subscriptions apart, and says why one cannot be connected", async () => {
 		const page = await onModels();
-		await holding(page, "Altro fornitore");
+		await holding(page, "fornitore");
 		await has(page, "Amazon Bedrock");
 		const groups = await page.$$eval("main section[aria-label]", (all) =>
 			all.map((s) => [s.getAttribute("aria-label"), s.textContent]),
@@ -112,7 +158,7 @@ describe("connecting", () => {
 
 	test("types a key hidden, gives it once and does not keep it", async () => {
 		const page = await onModels();
-		await holding(page, "Chiave API");
+		await holding(page, "hiave API");
 		await holding(page, "DeepSeek");
 		await page.waitForSelector("[data-status=working]");
 		expect(await calls(page, "start_model_sign_in")).toEqual([{ way: "deepseek", replaces: null, acceptRisk: false }]);
@@ -127,28 +173,70 @@ describe("connecting", () => {
 		await page.done();
 	}, 60_000);
 
-	test("says what ChatGPT's code needs switched on, and where, before it starts", async () => {
-		const page = await onModels();
+	test("opens the provider's page by itself at the press, once, and offers to open it again", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
 		await holding(page, "ChatGPT");
-		await page.waitForSelector("dialog[open]");
-		expect(await dialog(page)).toContain("Sicurezza e accesso");
-		expect(await calls(page, "start_model_sign_in")).toEqual([]);
-		await press(page, "Apri le impostazioni di ChatGPT");
-		expect(await calls(page, "open_link")).toEqual([{ address: "https://chatgpt.com/settings/security" }]);
-		await holding(page, "Con un codice");
-		await page.waitForSelector("[data-status=working]");
+		const id = await begun(page);
 		expect(await calls(page, "start_model_sign_in")).toEqual([
-			{ way: "openai-codex-device", replaces: null, acceptRisk: false },
+			{ way: "openai-codex", replaces: null, acceptRisk: false },
 		]);
+		const show = signing({ ...HEARD, id, way: "openai-codex", provider: "openai-codex" }, { listening: true });
+		await page.evaluate((s) => window.core.signIns([s]), show);
+		await has(page, "Continua nel browser");
+		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "open_link"));
+		// Heard here, it comes back by itself: there is nothing to paste and nothing to press.
+		expect(await page.$("[data-status] input")).toBeNull();
+		await page.evaluate((s) => window.core.signIns([s]), { ...show, sign_in: { ...show.sign_in, version: 2 } });
+		await settle(page);
+		expect(await calls(page, "open_link")).toEqual([{ address: PAGE }]);
+		await press(page, "Apri di nuovo il browser");
+		expect(await calls(page, "open_link")).toEqual([{ address: PAGE }, { address: PAGE }]);
+		await page.done();
+	}, 60_000);
+
+	test("takes a code by itself where the browser cannot answer, after one yes to what it needs", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
+		await holding(page, "ChatGPT");
+		const id = await begun(page);
+		const deaf = signing({ ...HEARD, id, way: "openai-codex", provider: "openai-codex" });
+		await page.evaluate((s) => window.core.signIns([s]), deaf);
+		expect(await asked(page)).toContain("si entra con un codice");
+		expect(await asked(page)).toContain("Sicurezza e accesso");
+		await settle(page);
+		await press(page, "Apri le impostazioni di ChatGPT");
+		// The page that could not answer was never opened.
+		expect(await calls(page, "open_link")).toEqual([{ address: "https://chatgpt.com/settings/security" }]);
+		await press(page, "Continua", "[data-inline] button");
+		await page.waitForFunction(() => !document.querySelector("[data-inline]"));
+		expect((await calls(page, "start_model_sign_in")).at(-1)).toEqual({
+			way: "openai-codex-device",
+			replaces: null,
+			acceptRisk: false,
+		});
+		await page.done();
+	}, 60_000);
+
+	test("leaves nothing going after a no to what has to be done first", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
+		await holding(page, "ChatGPT");
+		const id = await begun(page);
+		const deaf = signing({ ...HEARD, id, way: "openai-codex", provider: "openai-codex" });
+		await page.evaluate((s) => window.core.signIns([s]), deaf);
+		await page.waitForSelector("[data-inline]");
+		// Pressed while the page still moves, a press lands beside what it aims at.
+		await settle(page);
+		await press(page, "Annulla", "[data-inline] button");
+		await page.waitForFunction(() => !document.querySelector("[data-status]"));
+		expect(await calls(page, "cancel_model_sign_in")).toEqual([{ id }]);
+		expect(await calls(page, "start_model_sign_in")).toHaveLength(1);
 		await page.done();
 	}, 60_000);
 
 	test("asks a yes to the provider's warning before it starts", async () => {
 		const page = await onModels();
-		await holding(page, "Altro fornitore");
+		await holding(page, "fornitore");
 		await holding(page, "Qwen Portal");
-		await page.waitForSelector("dialog[open]");
-		expect(await dialog(page)).toContain("Qwen may close an account");
+		expect(await asked(page)).toContain("Qwen may close an account");
 		await press(page, "Accetto");
 		await page.waitForSelector("[data-status=working]");
 		expect(await calls(page, "start_model_sign_in")).toEqual([
@@ -158,11 +246,10 @@ describe("connecting", () => {
 		await page.done();
 	}, 60_000);
 
-	test("opens the page, says it comes back by itself, takes the address pasted instead, and cancels", async () => {
-		const page = await onModels({ state: models({ signIns: [SIGN_INS.browser] }) });
-		await has(page, "il collegamento si completa da solo");
-		await press(page, "Apri la pagina di accesso");
-		expect(await calls(page, "open_link")).toEqual([{ address: PAGE }]);
+	test("opens no page of one it did not start, takes the address pasted where it hears nothing, and cancels", async () => {
+		const page = await onModels({ state: models({ signIns: [SIGN_INS["browser-not-listening"]] }) });
+		await has(page, "copia il suo indirizzo");
+		expect(await calls(page, "open_link")).toEqual([]);
 		await page.type("[data-status] input", "http://localhost:54545/callback?code=c&state=s1");
 		await press(page, "Conferma");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "tell_model_sign_in"));
@@ -172,6 +259,165 @@ describe("connecting", () => {
 		await press(page, "Annulla il collegamento");
 		await page.waitForFunction(() => !document.querySelector("[data-status]"));
 		expect(await calls(page, "cancel_model_sign_in")).toEqual([{ id: "g1" }]);
+		await page.done();
+	}, 60_000);
+
+	test("shows a code large with one button, which copies it and opens the browser", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
+		await holding(page, "Copilot");
+		const id = await begun(page);
+		const show = { url: "https://example.com/device", instructions: null, code: "VERA-0042", returns_to: null };
+		await page.evaluate((s) => window.core.signIns([s]), signing({ id, provider: "github-copilot", show }));
+		await has(page, "VERA-0042");
+		await settle(page);
+		// The code is read first: nothing covers it, and nothing says to go on where nothing was opened.
+		expect(await calls(page, "open_link")).toEqual([]);
+		expect(await text(page)).not.toMatch(/Continua nel browser|Apri di nuovo/);
+		await press(page, "Copia il codice e apri il browser");
+		await has(page, "Continua nel browser");
+		expect(await calls(page, "open_link")).toEqual([{ address: show.url }]);
+		await page.done();
+	}, 60_000);
+
+	test("says what to bring back before it covers the app with the page for a key", async () => {
+		const page = await onModels();
+		await holding(page, "Chiave API");
+		await holding(page, "DeepSeek");
+		const id = await begun(page);
+		const show = { url: "https://example.com/keys", instructions: null, code: null, returns_to: null };
+		const key = signing({ ...SIGN_INS.key.sign_in, id, show });
+		await page.evaluate((s) => window.core.signIns([s]), key);
+		await has(page, "Copia la chiave dalla pagina nel browser");
+		await settle(page);
+		expect(await calls(page, "open_link")).toEqual([]);
+		expect(await page.$("[data-status] input")).toBeNull();
+		await press(page, "Apri il browser");
+		await page.waitForSelector("[data-status] input[type=password]");
+		expect(await calls(page, "open_link")).toEqual([{ address: show.url }]);
+		await page.done();
+	}, 60_000);
+
+	test("keeps a place to paste when the system does not open the browser", async () => {
+		const page = await onModels({ state: models(), fails: { open_link: "browser" } });
+		await holding(page, "Chiave API");
+		await holding(page, "DeepSeek");
+		const id = await begun(page);
+		const show = { url: "https://example.com/keys", instructions: null, code: null, returns_to: null };
+		await page.evaluate((s) => window.core.signIns([s]), signing({ ...SIGN_INS.key.sign_in, id, show }));
+		await has(page, "Copia la chiave dalla pagina nel browser");
+		await settle(page);
+		await press(page, "Apri il browser");
+		// The person copies the address and opens it themselves, and brings the key back here.
+		await page.waitForSelector("[data-status] input[type=password]");
+		expect(await page.$('[data-status] button[aria-label="Copia l\'indirizzo della pagina"]')).not.toBeNull();
+		await page.done();
+	}, 60_000);
+
+	test("says before it happens that signing in again replaces an account the provider gives no mail for", async () => {
+		const nameless = { ...ACCOUNTS[0], id: "a9", who: "7f3c2a10", state: "expired", why: "invalid_grant" };
+		const page = await onModels({ state: models({ accounts: [nameless] }) });
+		await press(page, "Accedi di nuovo");
+		const id = await begun(page);
+		const heard = signing({ ...HEARD, id, replaces: "a9" }, { listening: true });
+		await page.evaluate((s) => window.core.signIns([s]), heard);
+		await has(page, "Entrando sostituisci l'account Claude di prima con quello che usi adesso.");
+		await settle(page);
+		// Not covered by a page that would have opened by itself.
+		expect(await calls(page, "open_link")).toEqual([]);
+		await press(page, "Apri il browser");
+		expect(await calls(page, "open_link")).toEqual([{ address: PAGE }]);
+		await page.done();
+	}, 60_000);
+
+	test("says the same of a new sign-in that takes the place of a nameless one", async () => {
+		const nameless = { ...ACCOUNTS[0], id: "a9", who: null };
+		const page = await onModels({ state: models({ accounts: [nameless] }) });
+		await onAccount(page, "a9", "Aggiungi un altro account");
+		const id = await begun(page);
+		await page.evaluate((s) => window.core.signIns([s]), signing({ ...HEARD, id }, { listening: true }));
+		await has(page, "Entrando sostituisci l'account Claude di prima");
+		expect(await calls(page, "open_link")).toEqual([]);
+		await page.done();
+	}, 60_000);
+
+	test("keeps the place to paste when the way back stops being heard", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
+		await holding(page, "ChatGPT");
+		const id = await begun(page);
+		const heard = signing({ ...HEARD, id, way: "openai-codex", provider: "openai-codex" }, { listening: true });
+		await page.evaluate((s) => window.core.signIns([s]), heard);
+		await has(page, "Continua nel browser");
+		// The browser came back and the server was not reached.
+		await page.evaluate((s) => window.core.signIns([s]), { ...heard, listening: false });
+		await page.waitForSelector("[data-status] input");
+		await has(page, "copia il suo indirizzo");
+		expect(await page.$("dialog[open]")).toBeNull();
+		await page.done();
+	}, 60_000);
+
+	test("opens by itself only a page that comes encrypted", async () => {
+		const page = await onModels({ state: models({ accounts: [] }) });
+		await holding(page, "Copilot");
+		const id = await begun(page);
+		const show = { url: "http://127.0.0.1:8080/authorize", instructions: null, code: null, returns_to: null };
+		await page.evaluate((s) => window.core.signIns([s]), signing({ id, provider: "github-copilot", show }));
+		await page.waitForFunction(() => document.body.innerText.includes("Apri il browser"));
+		await settle(page);
+		expect(await calls(page, "open_link")).toEqual([]);
+		await press(page, "Apri il browser");
+		expect(await calls(page, "open_link")).toEqual([{ address: show.url }]);
+		await page.done();
+	}, 60_000);
+
+	test("names the account to sign in with again, and where to leave the other one", async () => {
+		const page = await onModels({ state: models({ signIns: [SIGN_INS["other-account"]] }) });
+		await has(page, "Esci da Claude nel browser e riprova con luca@example.com.");
+		await page.done();
+	}, 60_000);
+
+	test("says connected only once the list holds the account", async () => {
+		const page = await onModels();
+		await page.evaluate((s) => window.core.signIns([s]), signing({ status: "connected", account: "a9" }));
+		await page.waitForSelector("[data-status=connected]");
+		await settle(page);
+		expect(await text(page)).not.toContain("Collegato.");
+		await page.evaluate(() => {
+			const state = window.core.state as unknown as { accounts: { id: string }[] };
+			state.accounts = [...state.accounts, { ...(state.accounts[0] as object), id: "a9" }];
+			window.dispatchEvent(new Event("focus"));
+		});
+		await has(page, "Collegato.");
+		await page.done();
+	}, 60_000);
+
+	test("shows the other kinds of account before a page that takes only one kind, and folds them after", async () => {
+		const page = await onModels({ state: models({ signIns: [SIGN_INS.kiro] }) });
+		await has(page, "Entro con GitHub");
+		expect(await text(page)).not.toContain("Non riesci?");
+		await press(page, "Copia il codice e apri il browser");
+		await has(page, "Non riesci?");
+		expect(await text(page)).not.toContain("GitHub");
+		await press(page, "Non riesci?");
+		await press(page, "Entro con GitHub");
+		expect(await calls(page, "start_model_sign_in")).toEqual([
+			{ way: "kiro-github", replaces: null, acceptRisk: false },
+		]);
+		await page.done();
+	}, 60_000);
+
+	test("asks where the account is by name, the person's own place first, and answers with omp's number", async () => {
+		const page = await onModels();
+		await page.emulateTimezone("Asia/Shanghai");
+		await page.evaluate((s) => window.core.signIns([s]), SIGN_INS.region);
+		await has(page, "Dove hai l'account?");
+		const offered = await page.$$eval("[data-status] header ~ div p + div button", (all) =>
+			all.map((b) => b.textContent),
+		);
+		// The address of one's own is not offered: the server refuses it.
+		expect(offered).toEqual(["Cina", "Internazionale"]);
+		await press(page, "Cina");
+		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "tell_model_sign_in"));
+		expect(await calls(page, "tell_model_sign_in")).toEqual([{ id: "g1", typed: { answer: "2" } }]);
 		await page.done();
 	}, 60_000);
 
@@ -186,7 +432,7 @@ describe("connecting", () => {
 			await announced(page, `Claude: ${said}`);
 		}
 		expect(await text(page)).toContain("400 access_denied");
-		await press(page, "Riprova");
+		await press(page, "Riprova", "[data-status] button");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "start_model_sign_in"));
 		expect(await calls(page, "start_model_sign_in")).toEqual([{ way: "anthropic", replaces: null, acceptRisk: false }]);
 		// Connected, the account is read again.
@@ -202,10 +448,15 @@ describe("connecting", () => {
 	}, 60_000);
 
 	test("says that it is starting while the provider is slow, and starts once", async () => {
-		const page = await onModels({ state: models(), slow: { start_model_sign_in: 1500 } });
+		const page = await onModels({ state: models({ accounts: [] }), slow: { start_model_sign_in: 1500 } });
 		await holding(page, "Copilot");
+		// A second press, where the row has not given its place to the sign-in yet, starts nothing.
+		await page.evaluate(() =>
+			[...document.querySelectorAll<HTMLButtonElement>("main button")]
+				.find((b) => b.textContent === "Copilot")
+				?.click(),
+		);
 		await has(page, "il fornitore può metterci qualche secondo");
-		await holding(page, "Copilot");
 		await page.waitForSelector("[data-status=working]");
 		await page.waitForFunction(() => !document.body.innerText.includes("qualche secondo"));
 		expect(await calls(page, "start_model_sign_in")).toHaveLength(1);
@@ -227,7 +478,8 @@ test("goes from a notice to where its account is, and for a team to the yes itse
 	];
 	const spaces = [{ id: "s1", kind: "personal", name: "Luca", role: "owner" }, TEAM];
 	const held = { spaces, providers: PROVIDERS, accounts: ACCOUNTS, usage: USAGE };
-	const page = await open({ state: atWork(notices, beside(), held) });
+	// Read late, as from a server: the skeleton stays a moment after what it stood for has arrived.
+	const page = await open({ state: atWork(notices, beside(), held), slow: { model_accounts: 400 } });
 	await openTalk(page, "Catalogo di primavera");
 	const link = async (notice: string) => (await page.waitForSelector(`[data-notice=${notice}] a`))?.click();
 	await link("no_account");
@@ -248,14 +500,16 @@ describe("accounts", () => {
 	test("shows no team's yes until the yeses are read", async () => {
 		const page = await onModels({ state: models({ plans: ["s2"] }), fails: { team_plans: "failed" } });
 		await page.waitForSelector("article");
-		expect(await page.$("input[role=switch]")).toBeNull();
+		await unfold(page, "Scegli per ogni lavoro");
+		expect(await page.$("[data-team]")).toBeNull();
 		await page.done();
 	}, 60_000);
 
 	test("without the account service, what is connected can still be removed and a team's yes taken back", async () => {
 		const page = await onModels({ state: models({ plans: ["s2"] }), fails: { model_providers: "failed" } });
-		await page.waitForSelector("article button[aria-label=Scollega]");
-		await page.click("input[role=switch]");
+		await onAccount(page, "a1", "Scollega");
+		await unfold(page, "Altro");
+		await page.click("[data-team] input");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "set_team_plan"));
 		expect(await calls(page, "set_team_plan")).toEqual([{ space: "s2", yes: false }]);
 		expect(await page.$("#connect")).toBeNull();
@@ -282,31 +536,47 @@ describe("accounts", () => {
 	test("signs in again in place of an expired one, and removing says what stops", async () => {
 		const page = await onModels({ state: models({ plans: ["s2"] }) });
 		await press(page, "Accedi di nuovo");
-		await page.waitForSelector("dialog[open], [data-status]");
+		await page.waitForSelector('article[data-account="a3"] [data-status]');
 		expect(await calls(page, "start_model_sign_in")).toEqual([
 			{ way: "openai-codex", replaces: "a3", acceptRisk: false },
 		]);
 		await onAccount(page, "a1", "Scollega");
-		expect(await dialog(page)).toContain("usano il tuo altro account di Claude");
-		expect(await dialog(page)).toContain("Studio Nord");
-		await press(page, "Annulla", "dialog button");
+		expect(await asked(page)).toContain("usano il tuo altro account di Claude");
+		expect(await asked(page)).toContain("Studio Nord");
+		// The focus starts on the no, and Escape says no without leaving the page.
+		expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Annulla");
+		await page.keyboard.press("Escape");
+		await page.waitForFunction(() => !document.querySelector("[data-inline]"));
+		await onAccount(page, "a1", "Scollega");
+		await press(page, "Annulla", "[data-inline] button");
 		await onAccount(page, "a3", "Scollega");
-		expect(await dialog(page)).toContain("si fermano finché non colleghi di nuovo ChatGPT");
-		await press(page, "Scollega", "dialog button");
-		await page.waitForFunction(() => !document.querySelector("#account-a3"));
+		expect(await asked(page)).toContain("si fermano finché non colleghi di nuovo ChatGPT");
+		await press(page, "Scollega", "[data-inline] button");
+		await page.waitForFunction(() => !document.querySelector('[data-account="a3"]'));
 		expect(await calls(page, "remove_model_account")).toEqual([{ id: "a3" }]);
+		await page.done();
+	}, 60_000);
+
+	test("connects a second account of a provider from its row, and the focus comes back after a no", async () => {
+		const page = await onModels();
+		await onAccount(page, "a1", "Rinomina");
+		await press(page, "Annulla", "[data-inline] button");
+		await page.waitForFunction(() => document.activeElement?.textContent === "Rinomina");
+		await onAccount(page, "a1", "Aggiungi un altro account");
+		await page.waitForSelector("[data-status=working]");
+		expect(await calls(page, "start_model_sign_in")).toEqual([{ way: "anthropic", replaces: null, acceptRisk: false }]);
 		await page.done();
 	}, 60_000);
 
 	test("gives an account a name and takes it away", async () => {
 		const page = await onModels();
 		await onAccount(page, "a2", "Rinomina");
-		await page.$eval("dialog input", (e) => (e as HTMLInputElement).select());
+		await page.$eval("[data-inline] input", (e) => (e as HTMLInputElement).select());
 		await page.keyboard.type("  Casa  ");
 		await press(page, "Salva");
 		await has(page, "Casa");
 		await onAccount(page, "a2", "Rinomina");
-		await page.$eval("dialog input", (e) => (e as HTMLInputElement).select());
+		await page.$eval("[data-inline] input", (e) => (e as HTMLInputElement).select());
 		await page.keyboard.press("Backspace");
 		await press(page, "Salva");
 		await page.waitForFunction(() => !document.body.innerText.includes("Casa"));
@@ -319,7 +589,8 @@ describe("accounts", () => {
 
 	test("gives and takes back the yes for a team, and puts it back when the server refuses", async () => {
 		const page = await onModels();
-		const box = "input[role=switch]";
+		await unfold(page, "Altro");
+		const box = "[data-team] input";
 		const on = () => page.$eval(box, (e) => (e as HTMLInputElement).checked);
 		await page.click(box);
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "set_team_plan"));
@@ -334,7 +605,7 @@ describe("accounts", () => {
 		});
 		await page.click(box);
 		await has(page, "Il server non risponde");
-		await page.waitForFunction(() => !(document.querySelector("input[role=switch]") as HTMLInputElement).checked);
+		await page.waitForFunction(() => !(document.querySelector("[data-team] input") as HTMLInputElement).checked);
 		expect(await on()).toBe(false);
 		await page.done();
 	}, 60_000);
@@ -343,33 +614,32 @@ describe("accounts", () => {
 /** The person's agents, so that one of them can have a choice of its own. */
 const withAgents = (more: object = {}) => models({ team: { agents: [ELIA, ADA], computers: [] }, ...more });
 
-/** What each chain of the page shows, place by place. */
+/** What each kind of work shows, place by place: its model, and the reserves where it is open. */
 const chains = (page: Page) =>
-	page.$$eval("#choices ~ div fieldset", (all) =>
-		all
-			.filter((f) => f.querySelector("button[aria-label*=',']"))
-			.map((f) => [...f.querySelectorAll("button[data-state]")].map((b) => b.getAttribute("aria-label"))),
+	page.$$eval("[data-kind]", (all) =>
+		all.map((kind) => [...kind.querySelectorAll("[data-place] .unseen")].map((place) => place.textContent)),
 	);
 
-const chip = (kind: string, place: string) => `button[aria-label^="${kind}, ${place}:"]`;
+const EACH = "Scegli per ogni lavoro";
 
-/** Waits for the open menu and presses the item that says all of these words. */
+/** Picks one of the models offered for the open kind, by all of these words. */
 async function choose(page: Page, ...words: string[]) {
-	const item = await page.waitForFunction(
+	const card = await page.waitForFunction(
 		(words) =>
-			[...document.querySelectorAll<HTMLButtonElement>("[role=menu] button")].find((b) =>
-				words.every((w) => b.textContent?.includes(w)),
+			[...document.querySelectorAll<HTMLElement>("[data-kind] fieldset label")].find((l) =>
+				words.every((w) => l.textContent?.includes(w)),
 			),
 		{},
 		words,
 	);
-	await (item.asElement() as ElementHandle<Element>).click();
+	await (card.asElement() as ElementHandle<Element>).click();
 }
 
 describe("the choice of models", () => {
 	test("shows what the balanced profile chose for each kind of work, and saves another profile", async () => {
 		const page = await onModels();
-		await page.waitForSelector(chip("Conversazione", "principale"));
+		await unfold(page, EACH);
+		await page.waitForSelector("[data-kind]");
 		expect((await chains(page)).map((chain) => chain[0])).toEqual([
 			"Conversazione, principale: Claude Sonnet 5.6, luca@example.com",
 			"Lavori complessi, principale: Claude Opus 5.6, luca@example.com",
@@ -383,87 +653,84 @@ describe("the choice of models", () => {
 		await profile(page, "Veloce");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "set_model_choice"));
 		expect(await calls(page, "set_model_choice")).toEqual([{ agent: null, choice: { profile: "fast", chains: {} } }]);
-		await announced(page, "Scelta salvata.");
+		await announced(page, "Salvato");
 		expect(await pressed()).toEqual(["Veloce"]);
 		await page.done();
 	}, 60_000);
 
-	test("changes a chain model by model and account by account, and no profile is the one shown then", async () => {
+	test("changes the model of a kind of work and its reserves in the page, and no profile is the one shown then", async () => {
 		const page = await onModels();
-		await page.click(chip("Lavori complessi", "principale"));
+		await unfold(page, EACH);
+		await unfold(page, "Lavori complessi");
 		await choose(page, "Claude Sonnet 5.6", "Studio");
 		const first = { account: "a2", model: "claude-sonnet-5-6" };
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "set_model_choice"));
-		await page.waitForSelector(chip("Lavori complessi", "principale") + "[aria-label*=Studio]");
 		expect((await calls(page, "set_model_choice"))[0]).toMatchObject({
 			agent: null,
 			choice: { profile: "balanced", chains: { complex: expect.arrayContaining([first]) } },
 		});
 		expect(await page.$("button[aria-pressed=true]")).toBeNull();
-		await has(page, "Per ogni lavoro, personalizzato");
+		await has(page, "Ora: le tue scelte");
 		// A reserve added, used sooner, and taken away.
 		const before = (await chains(page))[1] as string[];
-		await page.click('button[aria-label="Aggiungi una riserva per Lavori complessi"]');
-		await choose(page, "DeepSeek V4 Pro");
-		await page.waitForSelector('button[aria-label*="DeepSeek V4 Pro"]');
+		await press(page, "Aggiungi una riserva");
+		await holding(page, "DeepSeek V4 Pro");
+		await page.waitForSelector('[aria-label="Rimuovi: DeepSeek V4 Pro"]');
 		const added = (await chains(page))[1] as string[];
 		expect(added).toHaveLength(before.length + 1);
-		const last = `riserva ${added.length - 1}`;
-		await page.click(chip("Lavori complessi", last));
-		await choose(page, "Usa prima");
+		await press(page, "Usa prima: DeepSeek V4 Pro");
 		await page.waitForFunction(
-			(place) => document.querySelector(`button[aria-label^="Lavori complessi, ${place}: DeepSeek"]`),
+			(was) =>
+				[...document.querySelectorAll("[data-kind=complex] [data-place] .unseen")]
+					.map((place) => place.textContent)
+					.findIndex((place) => place?.includes("DeepSeek")) < was,
 			{},
-			`riserva ${added.length - 2}` === "riserva 0" ? "principale" : `riserva ${added.length - 2}`,
+			added.length - 1,
 		);
-		const moved = (await chains(page))[1] as string[];
-		expect(moved).toHaveLength(added.length);
-		await page.click('button[aria-label*="DeepSeek V4 Pro"]');
-		await choose(page, "Rimuovi");
-		await page.waitForFunction(() => !document.querySelector('button[aria-label*="DeepSeek V4 Pro"]'));
+		await press(page, "Rimuovi: DeepSeek V4 Pro");
+		await page.waitForFunction(() => !document.querySelector('[aria-label="Rimuovi: DeepSeek V4 Pro"]'));
 		expect((await chains(page))[1]).toEqual(before);
 		await page.done();
 	}, 60_000);
 
 	test("gives an agent a choice of its own, and takes it back", async () => {
 		const page = await onModels({ state: withAgents() });
-		await page.click('button[aria-label="Scelta per: Tutti gli agenti"]');
-		await choose(page, "Ada");
-		await page.waitForSelector('button[aria-label="Scelta per: Ada"]');
+		await press(page, "Ada", "[data-setting=speed] label");
 		await page.waitForFunction(() => window.core.calls.some(([name, a]) => name === "model_choices" && a.agent));
-		expect(await page.$('button[aria-label="Come per tutti gli agenti"]')).toBeNull();
+		const back = "Come per tutti gli agenti";
+		expect(await text(page)).not.toContain(back);
 		await profile(page, "Migliore");
-		await page.waitForSelector('button[aria-label="Come per tutti gli agenti"]');
+		await has(page, back);
 		expect(await calls(page, "set_model_choice")).toEqual([{ agent: "a2", choice: { profile: "best", chains: {} } }]);
-		await press(page, "Come per tutti gli agenti");
+		await press(page, back);
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "forget_model_choice"));
-		await page.waitForFunction(() => !document.querySelector('button[aria-label="Come per tutti gli agenti"]'));
+		await page.waitForFunction((back) => !document.body.innerText.includes(back), {}, back);
 		expect(await calls(page, "forget_model_choice")).toEqual([{ agent: "a2" }]);
 		await page.done();
 	}, 60_000);
 
-	const yes = "section[aria-labelledby=choices] input[role=switch]";
+	const yes = "[data-setting=paid] input[role=switch]";
 	const checked = (page: Page) => page.$eval(yes, (e) => (e as HTMLInputElement).checked);
 
 	test("asks one yes about money, off until given", async () => {
 		const page = await onModels({ state: withAgents({ paidGoesOn: false }) });
+		await unfold(page, "Altro");
 		await has(page, "Se i piani finiscono, continua con gli account a consumo");
 		expect(await checked(page)).toBe(false);
 		await page.click(yes);
-		await announced(page, "Scelta salvata.");
+		await announced(page, "Salvato");
 		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true }]);
 		expect(await checked(page)).toBe(true);
 		// It is the person's, not one agent's.
-		await page.click('button[aria-label="Scelta per: Tutti gli agenti"]');
-		await choose(page, "Ada");
-		await page.waitForSelector('button[aria-label="Scelta per: Ada"]');
+		await press(page, "Ada", "[data-setting=speed] label");
 		await page.waitForFunction((yes) => !document.querySelector(yes), {}, yes);
 		await page.done();
 	}, 60_000);
 
 	test("asks nothing about money of a person who has not both a plan and a key", async () => {
 		const page = await onModels();
-		await page.waitForSelector(chip("Conversazione", "principale"));
+		await unfold(page, "Altro");
+		await page.waitForSelector("[data-team]");
 		expect(await page.$(yes)).toBeNull();
 		await page.done();
 	}, 60_000);
@@ -489,6 +756,7 @@ describe("the choice of models", () => {
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "stop"));
 		expect(await calls(page, "stop")).toEqual([{ conversation: "c1" }]);
 		await press(page, "Scegli un altro modello");
+		await unfold(page, "Altro");
 		await page.waitForSelector(yes);
 		await page.done();
 	}, 60_000);
@@ -511,7 +779,8 @@ describe("the choice of models", () => {
 
 	test("keeps of a profile's row only what the person chose of what is paid by use", async () => {
 		const page = await onModels({ state: models({ paidGoesOn: true }) });
-		await page.click(chip("Lavori semplici", "principale"));
+		await unfold(page, EACH);
+		await unfold(page, "Lavori semplici");
 		await choose(page, "Claude Sonnet 5.6", "Studio");
 		await page.waitForFunction(() => window.core.calls.some(([name]) => name === "set_model_choice"));
 		const [saved] = (await calls(page, "set_model_choice")) as { choice: { chains: { simple: object[] } } }[];
@@ -522,7 +791,7 @@ describe("the choice of models", () => {
 
 	test("says nothing to choose with no account, and what to do first", async () => {
 		const page = await onModels({ state: models({ accounts: [] }) });
-		await has(page, "Prima collegane uno qui sotto");
+		await has(page, "Collega il tuo primo account");
 		expect(await page.$("#choices")).toBeNull();
 		expect(await calls(page, "model_choices")).toEqual([]);
 		await page.done();
@@ -628,61 +897,66 @@ const STATES: Record<string, State> = {
 			}),
 		},
 	},
-	"choices-menu": {
-		seed: { state: models() },
+	"choices-open": {
+		seed: { state: models({ paidGoesOn: true }) },
 		async go(page, lang) {
-			await page.click(chip(say(lang, "Lavori complessi", "Complex work"), say(lang, "principale", "first choice")));
-			await page.waitForSelector("[role=menu]");
+			await unfold(page, say(lang, EACH, "Choose for each kind of work"));
+			await unfold(page, say(lang, "Lavori complessi", "Complex work"));
+			await press(page, say(lang, "Aggiungi una riserva", "Add a reserve"));
+			await unfold(page, say(lang, "Altro", "More"));
 		},
 	},
 	"all-providers": {
 		seed: { state: models({ accounts: [] }) },
 		async go(page, lang) {
-			await holding(page, say(lang, "Altro fornitore", "Another provider"));
+			await holding(page, say(lang, "fornitore", "provider"));
 			await has(page, "Amazon Bedrock");
 		},
 	},
 	"key-providers": {
 		seed: { state: models({ accounts: [] }) },
 		async go(page, lang) {
-			await holding(page, say(lang, "Chiave API", "API key"));
+			await holding(page, say(lang, "hiave API", "API key"));
 			await has(page, "DeepSeek");
 		},
 	},
-	ways: {
+	"before-a-code": {
 		seed: { state: models({ accounts: [] }) },
 		async go(page) {
 			await holding(page, "ChatGPT");
-			await page.waitForSelector("dialog[open]");
+			const id = await begun(page);
+			const deaf = signing({ ...HEARD, id, way: "openai-codex", provider: "openai-codex" });
+			await page.evaluate((s) => window.core.signIns([s]), deaf);
+			await page.waitForSelector("[data-inline]");
 		},
 	},
 	risk: {
 		seed: { state: models({ accounts: [] }) },
 		async go(page, lang) {
-			await holding(page, say(lang, "Altro fornitore", "Another provider"));
+			await holding(page, say(lang, "fornitore", "provider"));
 			await holding(page, "Qwen Portal");
-			await page.waitForSelector("dialog[open]");
+			await page.waitForSelector("[data-inline]");
 		},
 	},
 	remove: {
 		seed: { state: models({ plans: ["s2"] }) },
 		async go(page, lang) {
 			await onAccount(page, "a2", say(lang, "Scollega", "Disconnect"));
-			await page.waitForSelector("dialog[open]");
+			await page.waitForSelector("[data-inline]");
 		},
 	},
 	rename: {
 		seed: { state: models() },
 		async go(page, lang) {
 			await onAccount(page, "a2", say(lang, "Rinomina", "Rename"));
-			await page.waitForSelector("dialog[open]");
+			await page.waitForSelector("[data-inline]");
 		},
 	},
 	starting: {
 		seed: { state: models({ accounts: [] }), silent: ["start_model_sign_in"] },
 		async go(page) {
 			await holding(page, "Copilot");
-			await page.waitForSelector("#connect ~ div [data-wait]");
+			await page.waitForSelector("#accounts ~ * [data-wait]");
 		},
 	},
 	"start-refused": {
@@ -728,6 +1002,8 @@ test.each((["it", "en"] as const).flatMap((lang) => [390, 1280].map((width) => (
 		for (const name of Object.keys(STATES)) {
 			const page = await show(name, { lang, width });
 			await page.evaluate(axe.source);
+			// No window over the settings, in any state.
+			if (!STATES[name]?.talk) expect(await page.$("dialog[open]"), name).toBeNull();
 			expect(await violations(page), `${name}, light`).toEqual([]);
 			await scheme(page, "dark");
 			expect(await violations(page), `${name}, dark`).toEqual([]);
@@ -756,13 +1032,12 @@ test.runIf(process.env.VERA_PICTURES)(
 							const section = document.querySelector("main section[aria-labelledby=settings-page]");
 							return section ? section.scrollHeight + 120 : 800;
 						});
-						if (!STATES[name]?.go || !(await page.$("dialog[open]")))
-							await page.setViewport({
-								width,
-								height: Math.max(800, tall),
-								hasTouch: width < 600,
-								isMobile: width < 600,
-							});
+						await page.setViewport({
+							width,
+							height: Math.max(800, tall),
+							hasTouch: width < 600,
+							isMobile: width < 600,
+						});
 						await settle(page);
 						const file = `${name}-${lang}-${width}-${theme}.png`;
 						await page.screenshot({ path: join(folder, file) as `${string}.png` });

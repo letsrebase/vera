@@ -3,6 +3,7 @@ import type { ActionId } from "./ActionId";
 import type { AgentId } from "./AgentId";
 import type { ConversationId } from "./ConversationId";
 import type { Decision } from "./Decision";
+import type { FileId } from "./FileId";
 import type { JobFolder } from "./JobFolder";
 import type { MessageId } from "./MessageId";
 import type { Mode } from "./Mode";
@@ -31,12 +32,16 @@ origin: ConversationId | null,
 /**
  * The folder a job works in, on the computer that is to run it.
  */
-folder: JobFolder | null, } | { "do": "say", conversation: ConversationId, message: MessageId, text: string, } | { "do": "queue", conversation: ConversationId, message: MessageId, text: string, } | { "do": "send_now", conversation: ConversationId, action: ActionId, message: MessageId, } | { "do": "take_back", conversation: ConversationId, action: ActionId, message: MessageId, } | { "do": "stop", conversation: ConversationId, action: ActionId, 
+folder: JobFolder | null, } | { "do": "say", conversation: ConversationId, message: MessageId, text: string, 
+/**
+ * Files that leave with the words, sent to the server before them, in order.
+ */
+files?: Array<FileId>, } | { "do": "queue", conversation: ConversationId, message: MessageId, text: string, files?: Array<FileId>, } | { "do": "send_now", conversation: ConversationId, action: ActionId, message: MessageId, } | { "do": "take_back", conversation: ConversationId, action: ActionId, message: MessageId, } | { "do": "stop", conversation: ConversationId, action: ActionId, 
 /**
  * The number of the last event the device held when the person pressed: a turn that ended after it was the
  * work meant, and nothing that came later is stopped.
  */
-after: number, } | { "do": "decide", conversation: ConversationId, action: ActionId, request: RequestId, decision: Decision, } | { "do": "answer", conversation: ConversationId, action: ActionId, request: RequestId, answers: Array<Reply>, } | { "do": "dismiss", conversation: ConversationId, action: ActionId, request: RequestId, } | { "do": "stop_running", conversation: ConversationId, action: ActionId, running: string, } | { "do": "set_mode", conversation: ConversationId, action: ActionId, mode: Mode, 
+after: number, } | { "do": "decide", conversation: ConversationId, action: ActionId, request: RequestId, decision: Decision, } | { "do": "answer", conversation: ConversationId, action: ActionId, request: RequestId, answers: Array<Reply>, } | { "do": "dismiss", conversation: ConversationId, action: ActionId, request: RequestId, } | { "do": "stop_running", conversation: ConversationId, action: ActionId, running: string, } | { "do": "work_in", conversation: ConversationId, action: ActionId, request: RequestId, folder: JobFolder, } | { "do": "answer_offer", conversation: ConversationId, action: ActionId, request: RequestId, given: boolean, } | { "do": "set_mode", conversation: ConversationId, action: ActionId, mode: Mode, 
 /**
  * The number of the last event the device held when the person chose, as in `Stop`: a mode that lets more by
  * is not set over a change of mode they had not seen.

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use vera_device::Listed;
 use vera_domain::conversation::{Did, Message, State, Work};
-use vera_protocol::{Ask, Author, Ending, How, MessageId, Notice, RequestId};
+use vera_protocol::{Ask, Author, Ending, FileRef, How, MessageId, Notice, RequestId};
 
 use crate::live::Live;
 
@@ -107,10 +107,16 @@ fn author(live: &Live, author: Author) -> String {
 /// One thing as a line of JSON and as a line of text.
 pub fn line(live: &Live, item: Item) -> (Value, String) {
     match item {
-        Item::Message(message) => (
-            json!({ "message": message, "from": author(live, message.author) }),
-            format!("{}: {}", author(live, message.author), message.text),
-        ),
+        Item::Message(message) => {
+            let mut text = format!("{}: {}", author(live, message.author), message.text);
+            if !message.files.is_empty() {
+                text = format!("{text} [files: {}]", named(&message.files));
+            }
+            (
+                json!({ "message": message, "from": author(live, message.author) }),
+                text,
+            )
+        }
         Item::Work(work) => (
             json!({ "work": work }),
             format!("{} {}", work.n, told(work)),
@@ -152,12 +158,14 @@ fn told(work: &Work) -> String {
                     let first = questions.first().map_or("", |q| q.text.as_str());
                     format!("question {}: {first}", request.0)
                 }
+                Ask::Folder { name, .. } => format!("folder {}: {name}", request.0),
                 Ask::Unknown => format!("request {}", request.0),
             };
             match closed {
                 None => format!("asks {what}"),
                 Some(closed) => match &closed.how {
                     How::Decided { decision } => format!("{decision:?} {what}"),
+                    How::Chosen { folder } => format!("taken {folder}: {what}"),
                     How::Answered { .. } => format!("answered {what}"),
                     How::Dismissed => format!("left without answer {what}"),
                     How::Withdrawn | How::Unknown => format!("withdrawn {what}"),
@@ -165,6 +173,11 @@ fn told(work: &Work) -> String {
             }
         }
         Did::Stop { .. } => "stop".into(),
+        Did::Offer { given, .. } => match given {
+            Some(true) => "a rule was given".into(),
+            Some(false) => "a rule was declined".into(),
+            None => "a rule is proposed".into(),
+        },
         Did::Judged { tool, asked, .. } => {
             let how = if *asked { "asked" } else { "let through" };
             format!("checked {tool}: {how}")
@@ -176,8 +189,14 @@ fn told(work: &Work) -> String {
         },
         Did::Notice { notice } => format!("notice {notice:?}"),
         Did::RunsLater { files } => format!("{} files that may run later changed", files.len()),
+        Did::Gave { files } => format!("gave {}", named(files)),
         Did::Unknown => "something this program is too old to show".into(),
     }
+}
+
+fn named(files: &[FileRef]) -> String {
+    let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    names.join(", ")
 }
 
 /// What waits for the person's answer.

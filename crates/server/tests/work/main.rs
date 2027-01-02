@@ -17,12 +17,15 @@ mod model;
 
 mod ends;
 mod faults;
+mod files;
 mod flow;
 mod join;
 #[cfg(unix)]
 mod killed;
 mod line;
+mod proposed;
 mod refused;
+mod rules;
 #[cfg(unix)]
 mod service;
 mod stage;
