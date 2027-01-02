@@ -989,6 +989,7 @@ impl Listener {
                     from: bare(fallback.from),
                     to: bare(fallback.to),
                     paid: false,
+                    unseeing: false,
                 };
                 self.notice(notice).await;
             }
