@@ -699,3 +699,12 @@ Only for a choice that can be undone: the card says when the agent will go on wi
 * **Warning before a limit.** When a piece of work will not finish inside the window of a subscription, the agent says so first and offers: reserve, stop at a clean point and resume, go on.
 * **Closing the app.** It says what still runs. Work on this computer goes on, or stops at a safe point and resumes. Each agent closes its eye when it has stopped. The computer can be kept awake until the work ends.
 * **A job written on the site** waits in the app after the installation and is started with one tap.
+
+## The landing page
+
+`site/index.html`, at `vera.letsrebase.com`: the fourth version the owner approved on 30 December 2026, with mark B and the characters of the app (2 January 2027). In order: the title and one sentence, the film, colleagues' agents, the supported models, where agents work, teams, projects, control, what one already has, questions, signing in with Google, the last call.
+
+- What is not in the product yet is shown as it was designed, and says "Coming" once for its section, with what is true today beside it, and in the corner of each film scene that shows it.
+- While there is no release the main button leads to the guide to install on a Mac. With the first one, `RELEASE` in `site/page.js` takes the address of the downloads and the button names the visitor's system. The field that takes a first job comes with the release too: until then it leads nowhere.
+- The film is drawn by code, wide or tall, in both languages. Music and effects are one track, off until turned on and fetched only then. It waits on its first scene for who asks for less motion, and has its words written below.
+- `/it` and `/en` are the page in that language; `/` follows the browser, or the choice made by hand.

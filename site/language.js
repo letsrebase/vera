@@ -18,7 +18,9 @@ const kept = () => {
 };
 const preferred = () =>
 	navigator.languages.map((one) => one.slice(0, 2)).find((one) => one === "it" || one === "en") ?? "en";
-const chosen = new URLSearchParams(location.search).get("lang") ?? kept();
+// `/it` and `/en` are the page at that language's own address.
+const fixed = document.documentElement.dataset.fixed === undefined ? null : document.documentElement.lang;
+const chosen = new URLSearchParams(location.search).get("lang") ?? fixed ?? kept();
 // Read in the head, before anything is drawn: the page never shows the other language first.
 speak(chosen === "it" || chosen === "en" ? chosen : preferred());
 
@@ -28,6 +30,7 @@ addEventListener("DOMContentLoaded", () => {
 		const button = event.target.closest("[data-language]");
 		if (!button) return;
 		speak(button.dataset.language);
+		if (fixed !== null) history.replaceState(null, "", `/${button.dataset.language}${location.hash}`);
 		try {
 			localStorage.setItem(KEY, button.dataset.language);
 		} catch {

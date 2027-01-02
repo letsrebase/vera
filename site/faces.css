@@ -1,0 +1,587 @@
+/* Written by scripts/site.mjs from packages/ui (Face.module.css, tokens.css): change it there. */
+:root {
+	--agent-yellow: #ffc535;
+	--agent-blue: #6e9fff;
+	--agent-coral: #ff8468;
+	--agent-green: #5ccb8a;
+	--agent-pink: #f08cc0;
+	--agent-cyan: #4fc3d9;
+	--agent-sand: #d6b08c;
+	--agent-olive: #b8c94a;
+	--agent-stopped: #aeb7bd;
+	--eye-white: #fff;
+	--eye-pupil: #14171a;
+	--eye-amber: #ffd25a;
+	--eye-ring: #1d1a22;
+	--face-shade: #1b1420;
+	--face-ink: #262b30;
+	--face-clay: #c99f82;
+	--face-metal: #d5dbe0;
+	--face-metal-shade: #b9c1c8;
+	--face-beak: #ffc535;
+	--face-said: #262b30;
+	--face-small: 1.75rem;
+	--face-list: 2.75rem;
+	--face-large: 3.25rem;
+	--face-hero: 8.25rem;
+	--face-greeter: 11rem;
+	--move-quick: 0.12s;
+	--move-fade: 0.18s;
+	--move-in: 0.2s;
+	--move-sheet: 0.28s;
+	--move-rise: 0.38s;
+	--move-hop: 0.7s;
+	--move-orbit: 1.1s;
+	--move-fill: 0.8s;
+	--move-nod: 3.2s;
+	--move-beckon: 3.5s;
+	--move-sway: 1.4s;
+	--move-breath: 3.6s;
+	--move-arrive: 1.1s;
+	--move-breath-asleep: 5.4s;
+	--move-rise-slow: 1.8s;
+	--move-turn: 7s;
+	--move-flicker: 0.52s;
+	--ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.face {
+	position: relative;
+	display: block;
+	flex: none;
+	width: var(--face);
+	height: var(--face);
+	/* The shades a drawing is lit with. An older web view cannot mix, and draws it flat. */
+	--face-hi: var(--agent);
+	--face-soft: var(--agent);
+	--face-lo: var(--agent);
+	--face-deep: var(--agent);
+	--face-lash: var(--eye-pupil);
+	--face-iris: var(--eye-pupil);
+	--face-clay-mixed: var(--face-clay);
+}
+@supports (color: color-mix(in oklab, red, blue)) {
+	.face {
+		--face-hi: color-mix(in oklab, var(--agent) 55%, var(--eye-white));
+		--face-soft: color-mix(in oklab, var(--agent) 24%, var(--eye-white));
+		--face-lo: color-mix(in oklab, var(--agent) 80%, var(--face-shade));
+		--face-deep: color-mix(in oklab, var(--agent) 54%, var(--face-shade));
+		--face-lash: color-mix(in oklab, var(--agent) 24%, var(--eye-pupil));
+		--face-iris: color-mix(in oklab, var(--agent) 52%, var(--eye-pupil));
+		--face-clay-mixed: color-mix(in oklab, var(--agent) 16%, var(--face-clay));
+	}
+}
+.face > svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+.face[data-size="small"] {
+	width: var(--face-small);
+	height: var(--face-small);
+}
+.face[data-size="large"] {
+	width: var(--face-large);
+	height: var(--face-large);
+}
+.face[data-size="hero"] {
+	width: var(--face-hero);
+	height: var(--face-hero);
+}
+.face[data-state="stopped"] {
+	--agent: var(--agent-stopped);
+}
+/* Shut eyes, laid over the face for the length of a blink: only their opacity changes, which the compositor does. */
+.face > .lids {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* The one in front of the person breathes, and so does one asleep, more slowly. It is the whole face that grows, as
+   a layer the compositor moves: nothing is drawn again. */
+.face[data-lively],
+.face[data-state="asleep"][data-seen] {
+	transform-origin: 50% 88%;
+	animation: breathe var(--move-breath) ease-in-out infinite;
+}
+.face[data-state="asleep"][data-seen] {
+	animation-duration: var(--move-breath-asleep);
+}
+/* Over whatever set the animation going: nothing breathes in a window that is not in front. */
+.face[data-paused] {
+	animation-play-state: paused !important;
+}
+@keyframes breathe {
+	50% {
+		scale: 1.018 1.045;
+	}
+}
+
+/* ---------- what the drawings are painted with ---------- */
+.face .s-hi {
+	stop-color: var(--face-hi);
+}
+.face .s-mid {
+	stop-color: var(--agent);
+}
+.face .s-lo {
+	stop-color: var(--face-lo);
+}
+.face .s-soft {
+	stop-color: var(--face-soft);
+}
+.face .s-white {
+	stop-color: var(--eye-white);
+}
+.face .s-clay {
+	stop-color: var(--face-clay-mixed);
+}
+.face .s-metal {
+	stop-color: var(--face-metal-shade);
+}
+.face .s-metal-hi {
+	stop-color: var(--face-metal);
+}
+.face .fa {
+	fill: var(--agent);
+}
+.face .fh {
+	fill: var(--face-hi);
+}
+.face .fs {
+	fill: var(--face-soft);
+}
+.face .fl {
+	fill: var(--face-lo);
+}
+.face .fd {
+	fill: var(--face-deep);
+}
+.face .fw {
+	fill: var(--eye-white);
+}
+.face .fink {
+	fill: var(--face-ink);
+}
+.face .fyellow {
+	fill: var(--face-beak);
+}
+.face .fmetal {
+	fill: var(--face-metal);
+}
+.face .fmetal-lo {
+	fill: var(--face-metal-shade);
+}
+.face .line {
+	fill: none;
+	stroke-linecap: round;
+}
+.face .sa {
+	stroke: var(--agent);
+}
+.face .sh {
+	stroke: var(--face-hi);
+}
+.face .sl {
+	stroke: var(--face-lo);
+}
+.face .sd {
+	stroke: var(--face-deep);
+}
+.face .sw {
+	stroke: var(--eye-white);
+}
+.face .sink {
+	stroke: var(--face-ink);
+}
+.face .sclera {
+	fill: var(--eye-white);
+}
+/* The eye sits in the surface: a soft shadow shows under it. */
+.face .rim {
+	fill: var(--face-deep);
+	opacity: 0.26;
+	transform: translateY(2.3%);
+}
+.face .iris {
+	fill: var(--face-iris);
+}
+.face .pupil {
+	fill: var(--eye-pupil);
+}
+.face .spark {
+	fill: var(--eye-white);
+}
+.face .glint {
+	fill: var(--eye-white);
+	opacity: 0.28;
+}
+.face .socket {
+	fill: var(--face-deep);
+	opacity: 0.14;
+}
+.face .lash {
+	fill: none;
+	stroke: var(--face-lash);
+	stroke-width: 3.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.face .eye[data-shut] :is(.open, .rim) {
+	display: none;
+}
+.face .steam,
+.face .embers,
+.face .spark-arc,
+.face .rain {
+	opacity: 0;
+}
+.face[data-lod="0"] .lash {
+	stroke-width: 6.5;
+}
+.face[data-lod="1"] .lash {
+	stroke-width: 4.2;
+}
+.face:is([data-character="owl"], [data-character="puffer"], [data-character="moth"], [data-character="axolotl"])
+	.sclera {
+	fill: var(--eye-amber);
+}
+.face:is([data-character="owl"], [data-character="puffer"], [data-character="moth"], [data-character="axolotl"])
+	.rim {
+	fill: none;
+	stroke: var(--eye-ring);
+	stroke-width: 4;
+	opacity: 0.92;
+	transform: none;
+}
+.face:is([data-character="owl"], [data-character="puffer"], [data-character="moth"], [data-character="axolotl"])
+	.lash {
+	stroke: var(--eye-ring);
+}
+
+/* ---------- the signs ---------- */
+.sign,
+.sound,
+.sleep {
+	display: none;
+}
+.badge {
+	fill: var(--ink);
+	stroke: var(--surface);
+	stroke-width: 5;
+}
+.mark {
+	fill: none;
+	stroke: var(--surface);
+	stroke-width: 5.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.sound,
+.sleep {
+	fill: none;
+	stroke: var(--face-said);
+	stroke-width: 3.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.face[data-state="waiting"] [data-sign="waiting"],
+/* A small face, and a mark or a picture, which have no eyes to say the state with. */
+.face:is([data-lod="0"], :not([data-character]))[data-state="working"] [data-sign="working"],
+.face:is([data-lod="0"], :not([data-character]))[data-state="done"] [data-sign="done"],
+.face:is([data-lod="0"], :not([data-character]))[data-state="stopped"] [data-sign="stopped"],
+.face:is([data-lod="0"], :not([data-character]))[data-state="asleep"] [data-sign="asleep"],
+.face:is([data-lod="0"], :not([data-character]))[data-state="listening"] [data-sign="listening"],
+.face[data-state="listening"] .sound,
+.face[data-state="asleep"] .sleep {
+	display: inline;
+}
+
+/* ---------- a mark and a picture ---------- */
+.plate {
+	fill: var(--agent);
+}
+.letter {
+	fill: var(--on-colour);
+	font-family: var(--family);
+	font-weight: var(--weight-strong);
+	text-anchor: middle;
+}
+.face[data-state="stopped"] .picture {
+	filter: grayscale(1);
+}
+.flat {
+	transform-origin: 50% 85%;
+}
+.face[data-state="stopped"] .flat {
+	rotate: -7deg;
+}
+/* One movement for one change. */
+.face[data-moved]:is([data-state="ready"], [data-state="done"]) .flat {
+	animation: hop var(--move-hop) var(--ease);
+}
+/* A face at work moves its eyes every second or so: on a layer of its own, only it is painted again. */
+.face[data-state="working"][data-character][data-seen] > svg:first-of-type {
+	will-change: transform;
+}
+
+/* The shut eyes of a blink are on a layer that stays: made and taken away at each blink, it would be painted each time. */
+.face[data-seen] > .lids {
+	will-change: opacity;
+}
+
+/* A face that asks for the person hops where it stands, where it is not large: the large one has its springs. */
+.face[data-character]:is([data-lod="0"], [data-lod="1"])[data-state="waiting"][data-seen] {
+	transform-origin: 50% 86%;
+	animation: beckon var(--move-beckon) ease-out infinite;
+}
+@keyframes beckon {
+	2% {
+		transform: translateY(-0.7%) scale(1.008, 0.992);
+	}
+	3.1% {
+		transform: translateY(-0.9%) scale(1.006, 0.994);
+	}
+	7% {
+		transform: translateY(-0.1%) scale(0.998, 1.002);
+	}
+	14% {
+		transform: none;
+	}
+}
+
+/* The whole face, not the drawing inside it: only so is it the compositor that moves it. */
+.face[data-state="waiting"]:not([data-character]) {
+	animation: nod var(--move-nod) ease-in-out infinite;
+}
+@keyframes hop {
+	0% {
+		scale: 1.08 0.88;
+	}
+	35% {
+		translate: 0 -22%;
+		scale: 0.95 1.06;
+	}
+	70% {
+		scale: 1.07 0.92;
+	}
+}
+@keyframes nod {
+	0%,
+	62%,
+	100% {
+		translate: none;
+		rotate: none;
+	}
+	70% {
+		translate: 0 -8%;
+		rotate: -7deg;
+	}
+	78% {
+		translate: 0 -8%;
+		rotate: 7deg;
+	}
+	86% {
+		rotate: -3deg;
+	}
+}
+
+/* ---------- the feature of each character, which moves while the agent works ----------
+   Only on a large face, where it can be seen, and only while that is on the screen. */
+.face[data-state="working"] :is(.steam, .embers, .spark-arc),
+.face[data-state="working"][data-lod="2"] .rain {
+	opacity: 1;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .feat {
+	animation: sway var(--move-sway) ease-in-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen][data-character="drop"] .feat {
+	animation: rise var(--move-rise-slow) ease-in-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen][data-character="crystal"] .feat {
+	animation: twinkle var(--move-sway) ease-in-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen][data-character="lantern"] .glow {
+	animation: glow var(--move-sway) ease-in-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen][data-character="shell"] .feat {
+	animation: pearl var(--move-sway) ease-in-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .rain path {
+	animation: rain var(--move-orbit) linear infinite;
+	animation-delay: calc(var(--i) * var(--move-orbit) / -3);
+}
+.face[data-state="working"][data-lod="2"][data-seen] .spin {
+	animation: spin var(--move-turn) linear infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .flicker {
+	animation: flicker var(--move-flicker) ease-in-out infinite alternate;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .flicker.slow {
+	animation-direction: alternate-reverse;
+}
+.face[data-state="working"][data-lod="2"][data-seen] :is(.embers, .steam) {
+	animation: embers var(--move-rise-slow) ease-out infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .spark-arc {
+	animation: arc var(--move-flicker) steps(1, end) infinite;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .fin {
+	animation: fin var(--move-fill) ease-in-out infinite alternate;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .fin.other {
+	animation-direction: alternate-reverse;
+}
+.face[data-state="working"][data-lod="2"][data-seen] .wings {
+	animation: flap var(--move-fill) ease-in-out infinite;
+}
+@keyframes sway {
+	0%,
+	100% {
+		rotate: -7deg;
+	}
+	50% {
+		rotate: 8deg;
+	}
+}
+@keyframes rise {
+	50% {
+		translate: 0 -8%;
+	}
+}
+@keyframes twinkle {
+	0%,
+	100% {
+		scale: 0.55;
+	}
+	50% {
+		scale: 1.15;
+		rotate: 45deg;
+	}
+}
+@keyframes glow {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+}
+@keyframes pearl {
+	50% {
+		scale: 1.28;
+	}
+}
+@keyframes rain {
+	0% {
+		translate: 0 -5%;
+		opacity: 0;
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		translate: 0 8%;
+		opacity: 0;
+	}
+}
+@keyframes spin {
+	to {
+		rotate: 1turn;
+	}
+}
+@keyframes flicker {
+	from {
+		transform: skewX(-3.5deg) scaleY(0.97);
+	}
+	to {
+		transform: skewX(3.5deg) scaleY(1.035);
+	}
+}
+@keyframes embers {
+	0% {
+		translate: 0 7%;
+		opacity: 0;
+	}
+	35% {
+		opacity: 1;
+	}
+	100% {
+		translate: 0 -9%;
+		opacity: 0;
+	}
+}
+@keyframes arc {
+	35% {
+		opacity: 0.15;
+	}
+	55% {
+		opacity: 0.9;
+	}
+	80% {
+		opacity: 0;
+	}
+}
+@keyframes fin {
+	from {
+		rotate: -11deg;
+	}
+	to {
+		rotate: 11deg;
+	}
+}
+@keyframes flap {
+	50% {
+		scale: 0.9 1;
+	}
+}
+
+/* Nothing moves: the state is in the eyes, the colour and a sign, at every size. */
+@media (prefers-reduced-motion: reduce) {
+	.face,
+	.face * {
+		animation: none !important;
+	}
+	.face[data-state="working"] [data-sign="working"],
+	.face[data-state="done"] [data-sign="done"],
+	.face[data-state="stopped"] [data-sign="stopped"] {
+		display: inline;
+	}
+}
+@media (forced-colors: active) {
+	.badge {
+		fill: CanvasText;
+		stroke: Canvas;
+	}
+	.mark {
+		stroke: Canvas;
+	}
+	.sound,
+	.sleep {
+		stroke: CanvasText;
+	}
+}
+
+.avatar {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: var(--avatar);
+	height: var(--avatar);
+	overflow: hidden;
+	border-radius: var(--radius-pill);
+	background: var(--surface-3);
+	color: var(--ink);
+	font: var(--text-small);
+	font-weight: var(--weight-strong);
+}
+.avatar[data-size="small"] {
+	width: var(--avatar-small);
+	height: var(--avatar-small);
+	font: var(--text-caption);
+	font-weight: var(--weight-strong);
+}
+.avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}

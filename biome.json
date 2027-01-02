@@ -10,6 +10,8 @@
 			"apps/**",
 			"brand/**",
 			"site/**",
+			"!site/faces",
+			"!site/faces.css",
 			"!{brand,site}/**/*.svg",
 			"!**/generated",
 			"!**/dist",
