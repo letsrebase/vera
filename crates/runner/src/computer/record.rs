@@ -33,6 +33,7 @@ pub(crate) const MADE: &[&str] = &[
     "update.json",
     "update.new",
     "lock",
+    vera_omp::leftovers::WRITING,
     "bin",
     "link",
     "log",
@@ -43,6 +44,25 @@ pub(crate) const MADE: &[&str] = &[
     "unpack",
     "update",
 ];
+
+/// [`Data::writing`], held.
+pub struct Writing<'a> {
+    data: &'a Data,
+    _lock: std::fs::File,
+}
+
+impl Writing<'_> {
+    /// Written whole or not at all.
+    pub fn keep(&self, record: &Record) -> io::Result<()> {
+        let file = self.data.0.join("computer.json");
+        vera_omp::leftovers::keep(&file, &serde_json::to_vec_pretty(record)?)
+    }
+
+    /// Keeps the token where only the person can read it.
+    pub fn keep_token(&self, token: &str) -> io::Result<()> {
+        vera_omp::leftovers::keep(&self.data.0.join("token"), token.as_bytes())
+    }
+}
 
 /// The folder the runner keeps its things in unless told another: the one of the system for the data of programs.
 pub fn default_data() -> Option<PathBuf> {
@@ -203,10 +223,13 @@ impl Data {
         }
     }
 
-    /// Written whole or not at all.
-    pub fn keep(&self, record: &Record) -> io::Result<()> {
-        let file = self.0.join("computer.json");
-        vera_omp::leftovers::keep(&file, &serde_json::to_vec_pretty(record)?)
+    /// The one place from which the record and the token are written: the runner and the commands of its person both
+    /// do. What is changed is read once this is held, or another's change is lost.
+    pub fn writing(&self) -> io::Result<Writing<'_>> {
+        Ok(Writing {
+            data: self,
+            _lock: vera_omp::leftovers::writing(&self.0)?,
+        })
     }
 
     /// The token of the computer. Refused when others than its owner can read it.
@@ -232,12 +255,12 @@ impl Data {
         Ok((!token.is_empty()).then(|| token.to_owned()))
     }
 
-    /// Keeps the token where only the person can read it.
-    pub fn keep_token(&self, token: &str) -> io::Result<()> {
-        vera_omp::leftovers::keep(&self.0.join("token"), token.as_bytes())
-    }
-
-    pub fn forget_token(&self) -> io::Result<()> {
+    /// Forgets the token the server refused, and no other: the computer may have been joined again meanwhile.
+    pub fn forget_token(&self, refused: &str) -> io::Result<()> {
+        let _writing = self.writing()?;
+        if self.token()?.is_some_and(|kept| kept != refused) {
+            return Ok(());
+        }
         match std::fs::remove_file(self.0.join("token")) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
@@ -1124,7 +1147,7 @@ mod tests {
         let folder = scratch();
         let data = Data(folder.clone());
         assert_eq!(data.token().unwrap(), None);
-        data.keep_token("secret").unwrap();
+        data.writing().unwrap().keep_token("secret").unwrap();
         assert_eq!(data.token().unwrap().as_deref(), Some("secret"));
         #[cfg(unix)]
         {
@@ -1137,6 +1160,7 @@ mod tests {
         }
         // A folder with something in it is not taken, and nothing of it is removed.
         std::fs::remove_file(folder.join("token")).unwrap();
+        std::fs::remove_file(folder.join(vera_omp::leftovers::WRITING)).unwrap();
         std::fs::create_dir(folder.join("bin")).unwrap();
         assert!(!data.claim().unwrap());
         data.clear().unwrap();
@@ -1145,7 +1169,7 @@ mod tests {
 
         assert!(data.claim().unwrap());
         assert!(data.claim().unwrap());
-        data.keep_token("secret").unwrap();
+        data.writing().unwrap().keep_token("secret").unwrap();
         std::fs::create_dir_all(data.0.join("people/x")).unwrap();
         std::fs::write(data.0.join("theirs.txt"), "theirs").unwrap();
         data.clear().unwrap();
@@ -1158,5 +1182,43 @@ mod tests {
         assert!(data.claim().unwrap());
         data.clear().unwrap();
         assert!(!folder.exists());
+    }
+
+    /// A command and the runner work on the same data. The runner, starting, threw away what a command was in the
+    /// middle of writing: "No such file or directory", and the folder not shared.
+    #[test]
+    fn a_start_of_the_runner_and_a_second_writer_wait_for_who_is_writing() {
+        let root = scratch();
+        let data = Data(root.clone());
+        let writing = data.writing().unwrap();
+        std::fs::write(root.join("computer.new"), "half").unwrap();
+        let (done, over) = std::sync::mpsc::channel();
+        let others = [
+            std::thread::spawn({
+                let (root, done) = (root.clone(), done.clone());
+                move || {
+                    vera_omp::leftovers::throw_away(&root);
+                    done.send("start").unwrap();
+                }
+            }),
+            std::thread::spawn({
+                let data = data.clone();
+                move || {
+                    let _writing = data.writing().unwrap();
+                    done.send("writer").unwrap();
+                }
+            }),
+        ];
+        // Neither gets on while this one writes.
+        assert!(
+            over.recv_timeout(std::time::Duration::from_millis(300))
+                .is_err()
+        );
+        std::fs::rename(root.join("computer.new"), root.join("computer.json")).unwrap();
+        drop(writing);
+        for other in others {
+            other.join().unwrap();
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

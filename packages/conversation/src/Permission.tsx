@@ -24,6 +24,7 @@ const all = words({
 		on: "Sul computer",
 		reaches: "Arriva fuori dalla cartella del lavoro:",
 		once: "Il sì vale solo per questa chiamata.",
+		renews: "Il codice è cambiato: con il sì la regola torna a valere.",
 		network: ["vuole collegarsi a questo computer o alla sua rete", "Collega", "Non collegare"],
 		near: "È vicino al tuo computer:",
 		program: ["vuole usare un programma di questo computer", "Consenti", "Non consentire"],
@@ -58,6 +59,7 @@ const all = words({
 		on: "On the computer",
 		reaches: "It reaches outside the folder of the work:",
 		once: "A yes covers this call only.",
+		renews: "The code changed: a yes brings the rule back.",
 		network: ["wants to connect to this computer or its network", "Connect", "Do not connect"],
 		near: "It is near your computer:",
 		program: ["wants to use a program of this computer", "Allow", "Don't allow"],
@@ -222,6 +224,7 @@ export function PermissionCard({
 						</p>
 					)}
 					{ask.why && <p className={look.why}>{grounds(ask.why)}</p>}
+					{ask.renews && <p className={look.why}>{say.renews}</p>}
 					{program && (
 						<div className={look.reaches}>
 							<p>
