@@ -54,4 +54,4 @@ seccompiler.workspace = true
 [target.'cfg(unix)'.dependencies]
 # Folders opened without following links, the limits of a process, the room on a disk and the name of the system,
 # without unsafe code.
-rustix = { version = "1", features = ["fs", "process", "system"] }
+rustix = { version = "1", features = ["event", "fs", "net", "process", "system"] }

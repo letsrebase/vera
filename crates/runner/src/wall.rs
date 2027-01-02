@@ -10,6 +10,7 @@ mod git;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod programs;
 mod proxy;
 mod rules;
 
@@ -20,10 +21,10 @@ use crate::engine::{Error, Job};
 use crate::models::Held;
 use folder::{Entry, Folder, of};
 use git::Copy;
-pub(crate) use proxy::NETWORK;
-use proxy::{Allowing, Asks, Gate, Listener, Log, Proxy};
+use proxy::{Allowing, Asks, Gate, Lending, Listener, Log, Proxy};
+pub(crate) use proxy::{NETWORK, PROGRAM};
 pub use rules::INTERNET;
-use rules::{Ours, Rules, Seen};
+use rules::{Ours, Own, Rules, Seen};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsString,
@@ -114,6 +115,39 @@ struct Network {
     /// has none of this computer's ports.
     #[cfg(target_os = "macos")]
     closed: Vec<u16>,
+    /// Ports of this computer for the servers the job starts: it listens there and reaches them.
+    #[cfg(target_os = "macos")]
+    own: Vec<u16>,
+    /// Ports the runner holds to lend to the job, see [`proxy::PORTS`]: it reaches them and cannot listen there.
+    #[cfg(target_os = "macos")]
+    lent: Vec<u16>,
+}
+
+/// How many servers a job on macOS can listen with, and how many ports of this computer it can be lent.
+#[cfg(target_os = "macos")]
+const OWN: usize = 8;
+#[cfg(target_os = "macos")]
+const LENT: usize = 4;
+
+/// Ports nothing listens on now, below those the system gives by itself: a program of the person that asks for any port
+/// is never given one of these while the job holds them open.
+#[cfg(target_os = "macos")]
+fn free_ports(count: usize) -> Vec<u16> {
+    use std::net::{Ipv4Addr, Ipv6Addr, TcpListener as Bound};
+    let mut found: Vec<u16> = Vec::new();
+    for _ in 0..count * 20 {
+        let port = 20_000 + (Uuid::new_v4().as_u128() % 10_000) as u16;
+        if !found.contains(&port)
+            && Bound::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok()
+            && Bound::bind((Ipv6Addr::UNSPECIFIED, port)).is_ok()
+        {
+            found.push(port);
+        }
+        if found.len() == count {
+            break;
+        }
+    }
+    found
 }
 
 /// Where the programs a job needs are in a home. Nothing else of the home is read.
@@ -223,6 +257,8 @@ pub(crate) struct Place {
     log: Arc<Log>,
     /// What the job may reach, which the proxy reads.
     allowing: Arc<Allowing>,
+    /// Closes to every job the ports the runner listens on for this one.
+    _own: Vec<Own>,
     /// Others write in the conversation: a yes lasts for the turn it was asked in.
     shared: bool,
     asked: Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
@@ -602,6 +638,12 @@ impl Drop for Place {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn listed(ports: &[u16]) -> String {
+    let ports: Vec<_> = ports.iter().map(u16::to_string).collect();
+    ports.join(", ")
+}
+
 /// Whether a program or a folder of the system is one only an administrator writes.
 fn trusted(path: &Path) -> bool {
     #[cfg(unix)]
@@ -967,6 +1009,29 @@ impl Ground {
             }
             None => (None, Vec::new()),
         };
+        let mut held_ports = Vec::new();
+        if matches!(listener, Listener::Tcp(_)) {
+            held_ports.push(self.ours.own(port));
+        }
+        #[cfg(target_os = "macos")]
+        let (lend, lending, lent, servers) = if walled {
+            let mut spare = Vec::new();
+            for _ in 0..LENT {
+                spare.push(TcpListener::bind(("127.0.0.1", 0)).await?);
+            }
+            let lent = spare
+                .iter()
+                .map(|l| l.local_addr().map(|a| a.port()))
+                .collect::<io::Result<Vec<_>>>()?;
+            held_ports.extend(lent.iter().map(|port| self.ours.own(*port)));
+            let (ask, asked) = mpsc::unbounded_channel();
+            let lending = Lending { spare, asked };
+            (Some(ask), Some(lending), lent, free_ports(OWN))
+        } else {
+            (None, None, Vec::new(), Vec::new())
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (lend, lending): (Option<_>, Option<Lending>) = (None, None);
         let veras = rules.veras_ports().await;
         let mut local = rules.local_ports();
         local.retain(|port| !veras.contains(port));
@@ -981,6 +1046,10 @@ impl Ground {
             all_local: rules.all_local(),
             #[cfg(target_os = "macos")]
             closed: veras.clone(),
+            #[cfg(target_os = "macos")]
+            own: servers.clone(),
+            #[cfg(target_os = "macos")]
+            lent,
         };
 
         let mut env: Vec<(&'static str, OsString)> = vec![
@@ -1021,6 +1090,8 @@ impl Ground {
             }
             // Node asks no proxy unless told to.
             env.push(("NODE_USE_ENV_PROXY", "1".into()));
+            #[cfg(target_os = "macos")]
+            env.push(("VERA_PORTS", listed(&servers).into()));
             #[cfg(target_os = "macos")]
             if let Some(folder) = &self.certificates {
                 let roots = folder.join(macos::ROOTS_FILE);
@@ -1199,6 +1270,20 @@ impl Ground {
         {
             env.push(("XDG_RUNTIME_DIR", runtime));
         }
+        #[cfg(target_os = "macos")]
+        if walled {
+            told.push(' ');
+            if job.reach.iter().any(|entry| entry == INTERNET) {
+                told.push_str(&format!(
+                    "Programs already running on this computer, such as a database or a server of the person's, are closed to you. To use one, run `curl -s http://{}/PORT` with its port: the person is asked, and a yes answers with the address to use instead. ",
+                    proxy::PORTS
+                ));
+            }
+            told.push_str(&format!(
+                "A server you start yourself can be reached only on one of these ports of this computer: {} (also in VERA_PORTS).",
+                listed(&servers)
+            ));
+        }
         let (asks, asked) = Asks::new();
         let log = Arc::new(Log::default());
         let allowing = Allowing::new(rules);
@@ -1210,7 +1295,9 @@ impl Ground {
                 asks: asks.clone(),
                 log: log.clone(),
                 routes,
+                lend,
             },
+            lending,
         );
         let beat = watched.is_some().then(|| {
             let mark = conversation.join(ALIVE);
@@ -1246,6 +1333,7 @@ impl Ground {
             asks,
             log,
             allowing,
+            _own: held_ports,
             shared: job.shared,
             asked: Mutex::new(Some(asked)),
             made: made.keep(),

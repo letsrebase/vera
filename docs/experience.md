@@ -286,6 +286,8 @@ One page lists every site with an access kept by the app: which agents may use i
 
 A conversation is in Auto, Yolo or Ask, chosen by the person (see the table above). A request says in plain words what would happen and where, the exact call is one tap away, and a no is as easy as a yes. What holds underneath, and what does not, is in [safety and privacy](safety.md).
 
+**A program of this computer.** When a job reaches a port where a program of the person answers, such as a database, the card says which program it is and asks for that port alone, for that job. A no leaves the port closed, and the job's own servers work either way. Vera's own server and database are closed with no card. On a Mac the agent has to ask for the port, and is given another one to use.
+
 **Where the work connected.** One quiet line after what the agent did says where its programs went: the first names, how many more, and how many were refused. A press opens every address with what was sent and received, names before bare numbers and refused ones first. Never what was sent.
 
 **Where an agent may connect.** Anywhere on the internet, unless its person narrows it, in Settings, Permissions, to a list of addresses. A narrowed agent reaches those and nothing else, with no card: also this computer and its network, and also in Yolo. It holds at once, for the work under way too. An agent of a team is narrowed by whoever runs the team.

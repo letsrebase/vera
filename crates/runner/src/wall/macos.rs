@@ -239,6 +239,13 @@ pub(crate) fn profile(allowed: &Allowed, network: &Network) -> String {
             .collect()
     };
     ports.extend(local.iter().cloned());
+    let own: Vec<_> = network
+        .own
+        .iter()
+        .map(|p| format!("localhost:{p}"))
+        .collect();
+    ports.extend(own.iter().cloned());
+    ports.extend(network.lent.iter().map(|p| format!("localhost:{p}")));
     for port in ports {
         profile.push_str(&format!(
             "(allow network-outbound (remote ip \"{port}\"))\n"
@@ -246,7 +253,7 @@ pub(crate) fn profile(allowed: &Allowed, network: &Network) -> String {
     }
     // To its own programs on this computer the job listens where it may connect. "localhost" is every address of the
     // computer to the system, so a server of the job on such a port can be reached from its network too.
-    for port in local {
+    for port in local.into_iter().chain(own) {
         profile.push_str(&format!(
             "(allow network-bind network-inbound (local ip \"{port}\"))\n"
         ));

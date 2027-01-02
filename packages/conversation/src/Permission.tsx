@@ -26,6 +26,10 @@ const all = words({
 		once: "Il sì vale solo per questa chiamata.",
 		network: ["vuole collegarsi a questo computer o alla sua rete", "Collega", "Non collegare"],
 		near: "È vicino al tuo computer:",
+		program: ["vuole usare un programma di questo computer", "Consenti", "Non consentire"],
+		answers: (name: string, port: string) => `Sulla porta ${port} risponde ${name}.`,
+		unnamed: "un programma di cui il computer non dice il nome",
+		whileRunning: "Il sì vale finché il lavoro resta acceso, solo per questa porta.",
 		turn: "Il sì vale fino alla fine di questo turno.",
 		running: "Il sì vale finché il lavoro resta acceso, su questa rete.",
 		call: "La chiamata esatta",
@@ -56,6 +60,10 @@ const all = words({
 		once: "A yes covers this call only.",
 		network: ["wants to connect to this computer or its network", "Connect", "Do not connect"],
 		near: "It is near your computer:",
+		program: ["wants to use a program of this computer", "Allow", "Don't allow"],
+		answers: (name: string, port: string) => `${name} answers on port ${port}.`,
+		unnamed: "A program the computer does not name",
+		whileRunning: "A yes lasts while the work keeps running, for this port only.",
 		turn: "A yes lasts until this turn ends.",
 		running: "A yes lasts while the work keeps running, on this network.",
 		call: "The exact call",
@@ -130,7 +138,9 @@ export function PermissionCard({
 	const why = held(ask.input, ask.cut, whole, seen === key ? shown : undefined);
 	// A connection is not a call of a tool: what raised it is a program, whatever it is.
 	const family = ask.lasts ? "other" : familyOf(tool);
-	const [title, yes, no] = ask.lasts ? say.network : verbs(say, family);
+	// The port, and the files of the programs that answer there.
+	const program = ask.lasts && ask.call === "program" ? ask.reaches : undefined;
+	const [title, yes, no] = ask.lasts ? (program ? say.program : say.network) : verbs(say, family);
 	const busy = onWay || pressed;
 
 	const decide = (event: MouseEvent, decision: Decision) => {
@@ -212,7 +222,29 @@ export function PermissionCard({
 						</p>
 					)}
 					{ask.why && <p className={look.why}>{grounds(ask.why)}</p>}
-					{ask.reaches.length > 0 && (
+					{program && (
+						<div className={look.reaches}>
+							<p>
+								<Icon name="warning" />
+								{say.answers(
+									program
+										.slice(1)
+										.map((path) => path.split("/").pop())
+										.join(", ") || say.unnamed,
+									program[0]?.split(":").pop() ?? "",
+								)}
+							</p>
+							<ul>
+								{program.slice(1).map((path) => (
+									<li key={path}>
+										<code>{path}</code>
+									</li>
+								))}
+							</ul>
+							<p>{ask.lasts === "turn" ? say.turn : say.whileRunning}</p>
+						</div>
+					)}
+					{!program && ask.reaches.length > 0 && (
 						<div className={look.reaches}>
 							<p>
 								<Icon name="warning" />

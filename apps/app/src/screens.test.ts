@@ -249,6 +249,19 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 		},
 		go: (page) => openTalk(page, "Catalogo di primavera"),
 	},
+	"agent-asks-program": {
+		seed: {
+			state: atWork([
+				permission("m2", "r1", {
+					call: "program",
+					input: "",
+					reaches: ["localhost:5432", "/opt/homebrew/Cellar/postgresql@17/17.6/bin/postgres"],
+					lasts: "running",
+				}),
+			]),
+		},
+		go: (page) => openTalk(page, "Catalogo di primavera"),
+	},
 	"agent-asks-long": {
 		seed: {
 			state: atWork([

@@ -19,7 +19,15 @@
 //!   server sees it at included, the networks it is on or reaches through another interface than the internet, private,
 //!   link local, unique local, shared (an overlay as Tailscale too), multicast and cloud metadata addresses, names that
 //!   answer with any of them, and the ports of mail (25, 465, 587). With the internet open these are asked of the person
-//!   ([`Event::Outside`], tool `network`); with a list they are refused. A yes opens what was shown, at the addresses
+//!   ([`Event::Outside`], tool `network`); with a list they are refused.
+//!   A port of this computer is asked as the program that answers there ([`Event::Outside`], tool `program`), named by
+//!   its file as the system gives it; where nothing answers nobody is asked. The yes is for that program and that
+//!   port: another one found there later is asked about anew, and so at each connection. On Linux the kernel tells the
+//!   helper inside the wall of each connect (`seccomp` user notification, 5.5 and later), which waits for the answer;
+//!   a server the job itself has on the number is its own, before and after a yes. On macOS nothing can stop a program
+//!   at its connect: the agent is told to ask the proxy for the port (`http://port.vera.invalid/5432`), and a yes
+//!   answers with another port, which the runner holds and leads to that one. Servers of the job listen there on eight
+//!   ports kept for them at its start, outside those the system gives by itself. A yes opens what was shown, at the addresses
 //!   shown, while the process lives and the computer stays on the same networks, and where others write in the
 //!   conversation only for the turn. An ask is taken back when the last connection waiting for it goes, and when the
 //!   turn ends. Only what waits is limited (8 destinations, 16 connections), with 32 asks a turn and 3 for one destination, and a refusal for that is said. What
@@ -44,9 +52,7 @@
 //!   computer or its network, and where it went is on record.
 //! - **What is not held near.** Behind a router the computer learns its public address from the server, asked over each
 //!   family of addresses: of a family the server is not reached over (a server with one family only), it is not known,
-//!   nor of either with a server on the same private network, or one behind a proxy and not told so (`behind_proxy`). A port of this
-//!   computer written as `localhost` is refused without asking, as programs connect to it directly: it is written in
-//!   [`Job::reach`]. What a command left behind sends in the last half minute is not on record when the runner is stopped.
+//!   nor of either with a server on the same private network, or one behind a proxy and not told so (`behind_proxy`). What a command left behind sends in the last half minute is not on record when the runner is stopped.
 //! - **Certificates.** On macOS the system cannot be asked about one from inside: what answers (`trustd`, and
 //!   `TrustEvaluationAgent` which asks it) fetches the addresses a certificate names, outside any sandbox. The runner
 //!   writes the public roots the system comes with, and those of `/etc/ssl` and of Homebrew, in a file a job reads, tells curl, git,
@@ -80,8 +86,8 @@
 //!
 //! | System | Made with | What holds | What does not |
 //! |---|---|---|---|
-//! | Linux | bubblewrap (user, mount, network, process, IPC namespaces) and seccomp filters for the kernel's keyring, vsock, `io_uring` and the x32 calls. Needs `bubblewrap` installed where only an administrator writes, and namespaces allowed to users: Ubuntu 24.04 and later want an AppArmor profile for it, put there once by an administrator | All of the above. The job has a network of its own, so servers it starts are its own on any port. A port of this computer in [`Job::reach`] that something listens on is at the same address inside (below 1024, through the proxy only). At most 4096 processes, and half the computer's memory where the user's systemd runs | A socket of a program outside in a folder the job reads can be talked to. A job may make namespaces of its own inside, which leaves the kernel more to defend. No memory limit without systemd. No limit on disk |
-//! | macOS | a Seatbelt profile given to `sandbox-exec`, which Apple calls deprecated and ships, and which Codex, Claude Code and Bazel use; Chrome uses the same sandbox | All of the above, without administrator rights and with nothing to install | A server a job starts is reached only on a port written in [`Job::reach`] (`localhost:3000`), or on any with `localhost:*`, which opens every server of this computer. "localhost" means every address of the computer to the system, so such a port is also open to the job's network. A process that detaches itself outlives the session, walled as before. No limit on memory, processes or disk. POSIX semaphores and `/psm_` shared memory are shared with the person's programs. Names, sizes and dates of files outside can be asked for. Programs that write in `/tmp` itself are refused: `$TMPDIR` is the job's |
+//! | Linux | bubblewrap (user, mount, network, process, IPC namespaces) and seccomp filters for the kernel's keyring, vsock, `io_uring` and the x32 calls. Needs `bubblewrap` installed where only an administrator writes, and namespaces allowed to users: Ubuntu 24.04 and later want an AppArmor profile for it, put there once by an administrator | All of the above. The job has a network of its own, so servers it starts are its own on any port. A port of this computer in [`Job::reach`] that something listens on is at the same address inside, and so is one its person allowed (below 1024, through the proxy only). At most 4096 processes, and half the computer's memory where the user's systemd runs | A socket of a program outside in a folder the job reads can be talked to. A job may make namespaces of its own inside, which leaves the kernel more to defend. No memory limit without systemd. No limit on disk |
+//! | macOS | a Seatbelt profile given to `sandbox-exec`, which Apple calls deprecated and ships, and which Codex, Claude Code and Bazel use; Chrome uses the same sandbox | All of the above, without administrator rights and with nothing to install | A server a job starts is reached on the ports kept for the job and on those written in [`Job::reach`] (`localhost:3000`), or on any with `localhost:*`, which opens every server of this computer. A program that cannot be told another port for one of the person's reaches it only when it is written in [`Job::reach`]. "localhost" means every address of the computer to the system, so such a port is also open to the job's network. A process that detaches itself outlives the session, walled as before. No limit on memory, processes or disk. POSIX semaphores and `/psm_` shared memory are shared with the person's programs. Names, sizes and dates of files outside can be asked for. Programs that write in `/tmp` itself are refused: `$TMPDIR` is the job's |
 //! | Windows | nothing yet | Nothing: [`Missing::System`] | What it would take: an AppContainer (or Microsoft's MXC process container, whose build sends telemetry) with access granted to the folders above, no network capability but a loopback exemption for the proxy (which wants an administrator once), and a job object for the processes. Not built, because it cannot be tried here |
 //!
 //! **A folder worked in as it is** ([`Missing::NewGitFolders`], on both systems). The git folders and files that are

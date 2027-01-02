@@ -3,7 +3,7 @@
 //! a yes back.
 
 use super::conversation::{sha256, shortened, visible};
-use crate::wall::NETWORK;
+use crate::wall::{NETWORK, PROGRAM};
 use vera_protocol::runner::Report;
 use vera_protocol::{Ask, Grounds, Lasts, Notice, Progress, Same, What};
 
@@ -89,7 +89,8 @@ pub fn call(
 /// A yes or a no, for one call, to a tool reaching outside its job. Nothing else holds these places: when they are not
 /// all shown, as they are, the call can only be refused.
 pub fn outside(tool: &str, reaches: &[String], shared: bool) -> Ask {
-    let lasts = (tool == NETWORK).then_some(if shared { Lasts::Turn } else { Lasts::Running });
+    let connects = tool == NETWORK || tool == PROGRAM;
+    let lasts = connects.then_some(if shared { Lasts::Turn } else { Lasts::Running });
     let tool = Shown::text(tool);
     let reaches = Shown::list(reaches);
     let cut = (!tool.complete() || !reaches.complete()).then(String::new);
