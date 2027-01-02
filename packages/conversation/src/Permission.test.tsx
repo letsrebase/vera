@@ -106,6 +106,8 @@ test("no order of events lets a yes leave for a call whose whole was not on scre
 			refused: new Map(),
 			yours: true,
 			openModels: () => {},
+			openChanges: () => {},
+			openLink: () => {},
 			stopped: undefined,
 			resumesAt: null,
 			helpers: [],
