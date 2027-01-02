@@ -718,8 +718,12 @@ describe("the choice of models", () => {
 		await has(page, "Se i piani finiscono, continua con gli account a consumo");
 		expect(await checked(page)).toBe(false);
 		await page.click(yes);
+		// With no limit yet the row asks for one, and nothing is said to the server until it is given.
+		await page.waitForSelector("[data-setting=paid] form");
+		expect(await calls(page, "set_paid_goes_on")).toEqual([]);
+		await press(page, "Accendi");
 		await announced(page, "Salvato");
-		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true, limitMicros: null }]);
+		expect(await calls(page, "set_paid_goes_on")).toEqual([{ on: true, limitMicros: 10_000_000 }]);
 		expect(await checked(page)).toBe(true);
 		// It is the person's, not one agent's.
 		await press(page, "Ada", "[data-setting=speed] label");
