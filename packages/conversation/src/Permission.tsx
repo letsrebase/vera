@@ -310,7 +310,7 @@ export function PermissionCard({
 						</div>
 					)}
 					{/* The title of the computer may leave out anything: where the input is there, it is what is read. */}
-					<p id={named} className={shown ? "unseen" : look.call}>
+					<p id={named} className={shown || ask.lasts ? "unseen" : look.call}>
 						{ask.call}
 					</p>
 					{shown && <Call input={shown} helpers={family === "helper"} more={!!ask.cut && !whole} />}

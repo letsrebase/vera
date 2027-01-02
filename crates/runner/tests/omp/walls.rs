@@ -43,7 +43,8 @@ fn answering(listener: TcpListener, pages: Pages) -> Arc<Mutex<Vec<String>>> {
             let (pages, seen) = (pages.clone(), seen.clone());
             tokio::spawn(async move {
                 let mut read = Vec::new();
-                while !read.windows(4).any(|w| w == b"\r\n\r\n") {
+                // The whole request, body too: one answered and closed before it is through was never sent.
+                while !whole(&read) {
                     if stream.read_buf(&mut read).await.unwrap_or(0) == 0 {
                         return;
                     }
@@ -63,6 +64,19 @@ fn answering(listener: TcpListener, pages: Pages) -> Arc<Mutex<Vec<String>>> {
         }
     });
     asked
+}
+
+/// Whether a request is there with as much of a body as it says it has.
+fn whole(request: &[u8]) -> bool {
+    let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+    let body = head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok())
+        .unwrap_or(0);
+    request.len() >= end + 4 + body
 }
 
 fn behind() -> Pages {
@@ -1879,9 +1893,7 @@ async fn a_job_says_where_it_went_and_a_narrowed_one_goes_nowhere_else() {
     let commands = [
         curl(format!("http://127.0.0.1:{first}/")),
         curl(format!("http://127.0.0.1:{second}/")),
-        curl(format!(
-            "-H Expect: --data-binary @sent.txt http://127.0.0.1:{third}/"
-        )),
+        curl(format!("--data-binary @sent.txt http://127.0.0.1:{third}/")),
     ];
     let calls: Vec<_> = commands
         .iter()

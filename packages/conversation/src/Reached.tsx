@@ -13,7 +13,8 @@ const all = words({
 		tried: "nessun dato",
 		sent: "inviati",
 		received: "ricevuti",
-		more: plural({ one: "Un altro indirizzo", other: "Altri {n} indirizzi" }),
+		more: plural({ one: "Mostra un altro", other: "Mostra altri {n}" }),
+		closed: "Collegamento rifiutato:",
 	},
 	en: {
 		to: "It connected to",
@@ -24,7 +25,8 @@ const all = words({
 		tried: "no data",
 		sent: "sent",
 		received: "received",
-		more: plural({ one: "One more address", other: "{n} more addresses" }),
+		more: plural({ one: "Show one more", other: "Show {n} more" }),
+		closed: "Connection refused:",
 	},
 });
 
@@ -70,8 +72,10 @@ export function Reached({ to }: { to: readonly Traffic[] }) {
 	const [open, setOpen] = useState(false);
 	const [whole, setWhole] = useState(false);
 	const all_ = places(to);
-	// The line names where something went, as a person knows it: a name said once, whatever the ports.
-	const names = [...new Set(all_.map(([, one]) => one.host))];
+	// The line names where the work got to, as a person knows it: a name said once, whatever the ports. One that was
+	// only refused is not a place it connected to, unless there is no other.
+	const got = all_.filter(([, one]) => !one.refused || one.sent + one.received > 0);
+	const names = [...new Set((got.length ? got : all_).map(([, one]) => one.host))];
 	const named = names.slice(0, NAMED).join(", ");
 	const rest = names.length - NAMED;
 	const refused = all_.filter(([, one]) => one.refused).length;
@@ -81,7 +85,7 @@ export function Reached({ to }: { to: readonly Traffic[] }) {
 			<button type="button" className={look.fold} aria-expanded={open} onClick={() => setOpen(!open)}>
 				<Icon name="globe" />
 				<span>
-					{say.to} {named}
+					{got.length ? say.to : say.closed} {named}
 					{rest > 0 && ` ${say.and} ${say.others(rest)}`}
 					{refused > 0 && <span className={look.bad}>{` · ${say.refused(refused)}`}</span>}
 				</span>
