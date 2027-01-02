@@ -23,7 +23,7 @@ mod words;
 
 pub use event::*;
 pub use process::end_owned;
-pub use saved::{Saved, Written, saved};
+pub use saved::{Saved, Stamp, Written, saved, stamp};
 pub use session::{EDITING, LOOKING, SETTINGS, Session, Setup};
 
 /// The tools of the product by which an agent tells its person of its changes and publishes them: for a job that is
