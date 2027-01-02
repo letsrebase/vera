@@ -593,6 +593,8 @@ impl Look<'_> {
             .client
             .post(format!("{}/v1/pi/stream", provider.base))
             .bearer_auth(&provider.key)
+            // The server counts it as the check of a permission, and not as the agent's work.
+            .header("x-vera-purpose", "check")
             .json(&body)
             .send()
             .await

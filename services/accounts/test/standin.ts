@@ -126,6 +126,8 @@ export class StandIn {
 		thinkMs: 0,
 		/** A model answer drips for this long. */
 		slowMs: 0,
+		// The tokens a model call says it read and wrote.
+		used: 1,
 		/** A model call is refused with the bearer quoted back, as a careless provider could. */
 		quoteBearer: false,
 		/** A model call with one of these bearers is refused with 401, as one taken back by the provider. */
@@ -635,7 +637,7 @@ export class StandIn {
 		} else if (api === "messages") {
 			const delta = (text: string) =>
 				sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } });
-			const usage = { input_tokens: 1, output_tokens: 1 };
+			const usage = { input_tokens: this.settings.used, output_tokens: this.settings.used };
 			drip = delta(".");
 			chunks = [
 				sse("message_start", {
@@ -662,7 +664,14 @@ export class StandIn {
 					choices: [{ index: 0, delta, finish_reason: finish }],
 				});
 			drip = chunk({ content: "." }, null);
-			chunks = [chunk({ role: "assistant", content: words }, null), chunk({}, "stop"), "data: [DONE]\n\n"];
+			const { used } = this.settings;
+			const usage = { prompt_tokens: used, completion_tokens: used, total_tokens: 2 * used };
+			chunks = [
+				chunk({ role: "assistant", content: words }, null),
+				chunk({}, "stop"),
+				sse(undefined, { id: "c", object: "chat.completion.chunk", created: 0, model: "standin", choices: [], usage }),
+				"data: [DONE]\n\n",
+			];
 		}
 		const headers = { "content-type": "text/event-stream" };
 		const slow = this.settings.slowMs;

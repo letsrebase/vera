@@ -31,6 +31,7 @@ const live: Live = {
 		openStep: async () => null,
 		stopRunning: async () => {},
 		goOnPaid: async () => {},
+		raiseLimit: async () => {},
 		stopWaiting: async () => {},
 	},
 	agent: "Elia",
@@ -106,6 +107,7 @@ const NOTICES: { [K in Notice["notice"]]: Extract<Notice, { notice: K }> } = {
 	no_account: { notice: "no_account" },
 	disk_full: { notice: "disk_full" },
 	ask_plan: { notice: "ask_plan", space: "s" },
+	spend_near: { notice: "spend_near", limit_micros: 10_000_000, spent_micros: 8_200_000 },
 	account: {
 		notice: "account",
 		provider: "provider-13",
@@ -114,6 +116,7 @@ const NOTICES: { [K in Notice["notice"]]: Extract<Notice, { notice: K }> } = {
 		by_use: false,
 		fault: { is: "ended" },
 		paid_off: false,
+		needs_limit: false,
 	},
 	paid_now: { notice: "paid_now", to: "model-14" },
 	still_limited: { notice: "still_limited", tries: 13 },

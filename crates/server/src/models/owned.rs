@@ -27,6 +27,8 @@ pub struct Owned<'a> {
     pub known: HashMap<SecretId, Known>,
     /// The person said their chains may go on with what is paid by use when their plans cannot.
     goes_on: bool,
+    /// The person's limit in money is used up: what is paid by use cannot answer until then.
+    spent: Option<Fault>,
 }
 
 /// What a kind of work runs on.
@@ -71,6 +73,7 @@ impl<'a> Owned<'a> {
             accounts,
             known,
             goes_on: false,
+            spent: None,
         }
     }
 
@@ -78,6 +81,20 @@ impl<'a> Owned<'a> {
     pub fn going_on(mut self, goes_on: bool) -> Self {
         self.goes_on = goes_on;
         self
+    }
+
+    /// With [`super::use_of::spent`] of their limit.
+    pub fn spent(mut self, spent: Option<Fault>) -> Self {
+        self.spent = spent;
+        self
+    }
+
+    /// Why an account cannot answer now, if it cannot.
+    pub fn fault(&self, account: &ProviderAccount) -> Option<Fault> {
+        self.models.fault(account).or_else(|| {
+            self.spent
+                .filter(|_| self.models.lists.by_use(&account.provider))
+        })
     }
 
     /// Money is spent by no reserve the person did not choose: while they have a plan, an account paid by use joins
@@ -96,7 +113,7 @@ impl<'a> Owned<'a> {
     pub fn waits_for_yes(&self, failed: Option<SecretId>) -> bool {
         self.accounts
             .iter()
-            .any(|a| Some(a.id) != failed && self.models.fault(a).is_none() && self.spared(a.id))
+            .any(|a| Some(a.id) != failed && self.fault(a).is_none() && self.spared(a.id))
     }
 
     pub fn account(&self, id: SecretId) -> Option<&'a ProviderAccount> {
@@ -132,8 +149,8 @@ impl<'a> Owned<'a> {
     /// Whether it serves: one at its limit does, and the model service says when it comes back.
     pub fn usable(&self, account: &ProviderAccount) -> bool {
         matches!(
-            self.models.fault(account),
-            None | Some(Fault::Limited { .. })
+            self.fault(account),
+            None | Some(Fault::Limited { .. } | Fault::Spent { .. })
         )
     }
 
@@ -141,9 +158,9 @@ impl<'a> Owned<'a> {
         let Some(account) = self.account(SecretId(pick.account)) else {
             return ModelState::Removed;
         };
-        match self.models.fault(account) {
+        match self.fault(account) {
             Some(Fault::Off) => ModelState::Off,
-            Some(Fault::Limited { .. }) => ModelState::Limited,
+            Some(Fault::Limited { .. } | Fault::Spent { .. }) => ModelState::Limited,
             Some(_) => ModelState::Expired,
             None => match self.known.get(&account.id) {
                 Some(Known::Found(models)) if !models.iter().any(|m| m.id == pick.model) => {
@@ -179,7 +196,7 @@ impl<'a> Owned<'a> {
             let mut sources = self.sources();
             sources.retain(|s| {
                 let account = self.account(SecretId(s.account));
-                account.is_some_and(|a| self.models.fault(a).is_none())
+                account.is_some_and(|a| self.fault(a).is_none())
             });
             // The rule puts plans first: what it takes is paid by use only where no plan sees.
             let found = seeing(choice.profile, kind, &sources);
@@ -307,6 +324,8 @@ impl<'a> Owned<'a> {
     /// The line that says an account cannot answer and nothing takes over from it.
     pub fn line(&self, account: &ProviderAccount, fault: Fault, paid_off: bool) -> Notice {
         Notice::Account {
+            // Whoever reads the line sets it: it is asked only of who has no limit.
+            needs_limit: false,
             provider: account.provider.clone(),
             fault,
             paid_off,
@@ -347,7 +366,11 @@ impl<'a> Owned<'a> {
 
     pub fn shown(&self, pick: ModelPick) -> ModelShown {
         let account = self.account(SecretId(pick.account));
-        let back_at = account.and_then(|a| a.limited_until);
+        let back_at = account.and_then(|a| match self.fault(a)? {
+            Fault::Limited { back_at } => back_at,
+            Fault::Spent { back_at, .. } => Some(back_at),
+            _ => None,
+        });
         ModelShown {
             provider: account.map(|a| a.provider.clone()).unwrap_or_default(),
             name: self.model_name(&pick),

@@ -7,6 +7,7 @@ import {
 	decide,
 	dismissQuestion,
 	goOnJob,
+	setSpendLimit,
 	openStep,
 	type RequestId,
 	stopRunning,
@@ -42,6 +43,7 @@ export function useLive(
 		offline,
 		yours,
 		openModels,
+		openUse,
 		resumesAt,
 		newFolder,
 	}: {
@@ -54,6 +56,7 @@ export function useLive(
 		yours: boolean;
 		/** To the person's model accounts. */
 		openModels: Live["openModels"];
+		openUse?: Live["openUse"];
 		/** When the plan the work waits for restarts. */
 		resumesAt: number | null;
 		/** The folder picker of the computer the app runs on. */
@@ -69,7 +72,8 @@ export function useLive(
 			leave: (request) => dismissQuestion(conversation, request),
 			openStep: (step) => openStep(conversation, step),
 			stopRunning: (running) => stopRunning(conversation, running),
-			goOnPaid: (always) => goOnJob(conversation, always),
+			goOnPaid: (always, limit) => goOnJob(conversation, always, limit),
+			raiseLimit: (micros) => setSpendLimit(micros),
 			stopWaiting: () => stopWork(conversation),
 		}),
 		[conversation],
@@ -138,6 +142,7 @@ export function useLive(
 		tasks,
 		yours,
 		openModels,
+			openUse,
 		stopped,
 		resumesAt,
 		newFolder.computer,

@@ -31,11 +31,11 @@ use tokio::{
 };
 use uuid::Uuid;
 use vera_database::{
-    Database, Error, Looked, Note, Opens, ProviderAccount, Runner, Taken, TokenId,
+    Database, Error, Looked, Note, Opens, ProviderAccount, Runner, SpendLimit, Taken, TokenId,
 };
 use vera_protocol::{
-    ActionId, AgentId, ConversationId, Ending, ModelChoice, ModelPick, Notice, Refusal, Update,
-    VERSION, What,
+    ActionId, AgentId, ConversationId, Ending, ModelChoice, ModelPick, Notice, Paid, Refusal,
+    Update, VERSION, What,
     runner::{self, FromRunner, Hold, Report, ToRunner},
 };
 
@@ -149,6 +149,8 @@ struct Look {
     choices: Vec<(Option<AgentId>, ModelChoice)>,
     /// Their chains may go on with what is paid by use when their plans cannot.
     paid_goes_on: bool,
+    /// Their limit in money, and whether it is used up.
+    limit: Option<SpendLimit>,
     looked: HashMap<ConversationId, Looked>,
     /// The tokens of jobs that are still good.
     tokens: HashSet<TokenId>,
@@ -470,6 +472,7 @@ impl Link {
             accounts: turn!(self, self.db.provider_accounts(person))?,
             choices: turn!(self, self.db.model_choices(person))?,
             paid_goes_on: turn!(self, self.db.paid_goes_on(person))?,
+            limit: turn!(self, self.db.spend_limit(person))?,
             looked: turn!(self, self.db.looked(self.runner))?,
             tokens: turn!(self, self.db.job_tokens(person, computer))?,
         };
@@ -560,6 +563,7 @@ impl Link {
             paid_goes_on: look.paid_goes_on || looked.paid,
             chat: looked.chat,
             before: before.as_ref().and_then(|job| job.first.as_ref()),
+            limit: look.limit,
         };
         let mut plan = models.plan(&self.db, person, &look.accounts, &wanted);
         // A team's words spend nobody's own plan until they have said yes.
@@ -682,30 +686,61 @@ impl Link {
         Ok(())
     }
 
-    /// A report as the conversation keeps it: a computer says which model passed to which as omp names them.
+    /// A report as the conversation keeps it: a computer says which model passed to which as omp names them, and
+    /// knows of no subscription, since every account reaches it as a key of the server's.
     async fn worded(
         &mut self,
         conversation: ConversationId,
-        report: Report,
+        mut report: Report,
     ) -> Result<Report, End> {
-        let (
-            Report::Add {
-                what:
-                    What::Notice {
-                        notice: Notice::FellBack { from, to, why, .. },
-                    },
-            },
-            Some(models),
-        ) = (&report, &self.models)
-        else {
+        let Some(models) = self.models.clone() else {
             return Ok(report);
         };
-        let accounts = turn!(self, self.db.provider_accounts(self.runner.account))?;
-        let mut notice = models.fell_back(&accounts, from, to, *why);
-        self.of_pictures(conversation, &mut notice).await?;
-        Ok(Report::Add {
-            what: What::Notice { notice },
-        })
+        let person = self.runner.account;
+        let Report::Add { what } = &mut report else {
+            return Ok(report);
+        };
+        match what {
+            What::Notice {
+                notice: Notice::FellBack { from, to, why, .. },
+            } => {
+                let accounts = turn!(self, self.db.provider_accounts(person))?;
+                let limit = turn!(self, self.db.spend_limit(person))?;
+                let mut notice = models.fell_back(&accounts, from, to, *why, limit.as_ref());
+                self.of_pictures(conversation, &mut notice).await?;
+                Ok(Report::Add {
+                    what: What::Notice { notice },
+                })
+            }
+            What::Turn {
+                model: Some(model),
+                paid,
+                usage,
+                ..
+            } => {
+                let accounts = turn!(self, self.db.provider_accounts(person))?;
+                if let Some(by_use) = models.by_use(&accounts, model).await {
+                    *paid = Some(if by_use { Paid::Key } else { Paid::Account });
+                    // A subscription is never money.
+                    if !by_use {
+                        usage.cost_micros = 0;
+                    }
+                }
+                Ok(report)
+            }
+            What::Judged {
+                model: Some(model),
+                cost_micros,
+                ..
+            } => {
+                let accounts = turn!(self, self.db.provider_accounts(person))?;
+                if models.by_use(&accounts, model).await == Some(false) {
+                    *cost_micros = 0;
+                }
+                Ok(report)
+            }
+            _ => Ok(report),
+        }
     }
 
     /// Tells the computer the folders its person took back that it still shares.

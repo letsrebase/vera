@@ -77,6 +77,7 @@ const live: Live = {
 		openStep: async () => null,
 		stopRunning: async () => {},
 		goOnPaid: async () => {},
+		raiseLimit: async () => {},
 		stopWaiting: async () => {},
 	},
 	agent: ELIA.name,

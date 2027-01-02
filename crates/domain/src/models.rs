@@ -14,6 +14,11 @@ pub struct Listed {
     pub name: String,
     /// The list price of a million tokens of an answer, in dollars. Nothing where omp does not know it.
     pub price: Option<f64>,
+    /// The list prices of a million tokens read and of a million written into the provider's cache, and the longest
+    /// answer it gives: what the most a request may cost is worked out from.
+    pub input_price: Option<f64>,
+    pub cache_write_price: Option<f64>,
+    pub max_tokens: Option<u64>,
     /// Who makes it, as omp classes it, so that one maker's generation is not measured against another's.
     pub class: String,
     /// The version in its name, `[5, 6]` of `claude-opus-5-6`.
@@ -214,6 +219,9 @@ mod tests {
             id: id.into(),
             name: id.into(),
             price: Some(price).filter(|p| *p > 0.0),
+            input_price: None,
+            cache_write_price: None,
+            max_tokens: None,
             // As omp classes them: by maker, not by name.
             class: if id.starts_with("claude") {
                 "anthropic".into()

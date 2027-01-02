@@ -383,16 +383,131 @@ pub struct ModelChoices {
     /// Whether the person's chains go on with what is paid by use when their plans cannot: nothing when they have not
     /// both a plan and an account paid by use, and there is nothing to say.
     pub paid_goes_on: Option<bool>,
+    /// The person's limit in money for a month, in millionths of a dollar. Without one nothing paid by use takes over
+    /// by itself, and saying it may sets one.
+    #[ts(type = "number | null")]
+    pub limit_micros: Option<u64>,
 }
 
 /// The person's yes to what is paid by use for one job that waits: with `always`, for every job from now on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GoOnPaid {
     pub always: bool,
+    /// The limit to set with the yes: asked of who has none.
+    #[serde(default)]
+    pub limit_micros: Option<u64>,
 }
 
 /// The person's yes or no to [`ModelChoices::paid_goes_on`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaidGoesOn {
     pub on: bool,
+    /// The limit to set with the yes: asked of who has none.
+    #[serde(default)]
+    pub limit_micros: Option<u64>,
+}
+
+/// The limit a person sets for what is paid by use, or takes away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetLimit {
+    pub micros: Option<u64>,
+}
+
+/// The most a limit can be, in millionths of a dollar: a hundred thousand dollars.
+pub const LARGEST_LIMIT: u64 = 100_000 * 1_000_000;
+
+/// The limit in money and what stands against it this month. Months are those of UTC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SpendLimit {
+    #[ts(type = "number")]
+    pub micros: u64,
+    /// What was spent, with the requests still under way at the most they may cost.
+    #[ts(type = "number")]
+    pub spent_micros: u64,
+    /// What is paid by use waits for a higher limit or for the next month.
+    pub reached: bool,
+}
+
+/// What a request was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Purpose {
+    /// The person's chat with an agent.
+    Chat,
+    /// Work of its own.
+    Job,
+    /// The check of a permission.
+    Check,
+    /// A helper of the agent.
+    Helper,
+}
+
+impl Purpose {
+    /// As the database writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Job => "job",
+            Self::Check => "check",
+            Self::Helper => "helper",
+        }
+    }
+}
+
+/// What one account was used for in one month. Money is counted only where it is paid by use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UseRow {
+    /// `2027-01`.
+    pub month: String,
+    pub account: Uuid,
+    pub provider: String,
+    /// The provider as people call it, with the account's own name where the person gave one.
+    pub name: String,
+    pub by_use: bool,
+    pub purpose: Purpose,
+    #[ts(type = "number")]
+    pub cost_micros: u64,
+    /// Of the cost, what went on keeping the conversation ready for the next request.
+    #[ts(type = "number")]
+    pub cache_write_micros: u64,
+    #[ts(type = "number")]
+    pub tokens: u64,
+    #[ts(type = "number")]
+    pub cache_write_tokens: u64,
+    #[ts(type = "number")]
+    pub requests: u64,
+    /// Requests paid by use whose price nobody knows: they are not in the cost.
+    #[ts(type = "number")]
+    pub unpriced: u64,
+}
+
+/// An agent, or a piece of work, and what it used this month.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UsedBy {
+    pub id: Uuid,
+    pub title: String,
+    #[ts(type = "number")]
+    pub cost_micros: u64,
+    #[ts(type = "number")]
+    pub tokens: u64,
+}
+
+/// Use and cost: of everything, of one agent or of one conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Use {
+    /// This month.
+    pub month: String,
+    pub limit: Option<SpendLimit>,
+    /// This month and the five before, the newest first.
+    pub rows: Vec<UseRow>,
+    /// This month by agent: only of everything.
+    pub agents: Vec<UsedBy>,
+    /// The work paid by use that cost most this month: only of everything.
+    pub costly: Vec<UsedBy>,
 }

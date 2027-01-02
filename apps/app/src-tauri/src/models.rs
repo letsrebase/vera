@@ -5,7 +5,7 @@ use tauri::ipc::Channel;
 use vera_device::{Failure, SigningIn, Started};
 use vera_protocol::{
     AgentId, ConversationId, ModelAccount, ModelChoice, ModelChoices, ModelProvider, ModelUsage,
-    SignInTyped, SpaceId, StartSignIn,
+    SignInTyped, SpaceId, StartSignIn, Use,
 };
 
 use crate::door::Door;
@@ -71,8 +71,26 @@ pub async fn set_model_choice(
 }
 
 #[tauri::command]
-pub async fn set_paid_goes_on(door: State<'_, Door>, on: bool) -> Result<ModelChoices, Failure> {
-    door.gate.set_paid_goes_on(on).await
+pub async fn set_paid_goes_on(
+    door: State<'_, Door>,
+    on: bool,
+    limit_micros: Option<u64>,
+) -> Result<ModelChoices, Failure> {
+    door.gate.set_paid_goes_on(on, limit_micros).await
+}
+
+#[tauri::command]
+pub async fn model_use(
+    door: State<'_, Door>,
+    conversation: Option<ConversationId>,
+    agent: Option<AgentId>,
+) -> Result<Use, Failure> {
+    door.gate.model_use(conversation, agent).await
+}
+
+#[tauri::command]
+pub async fn set_spend_limit(door: State<'_, Door>, micros: Option<u64>) -> Result<(), Failure> {
+    door.gate.set_spend_limit(micros).await
 }
 
 #[tauri::command]
@@ -80,8 +98,11 @@ pub async fn go_on_job(
     door: State<'_, Door>,
     conversation: ConversationId,
     always: bool,
+    limit_micros: Option<u64>,
 ) -> Result<(), Failure> {
-    door.gate.go_on_job(conversation, always).await
+    door.gate
+        .go_on_job(conversation, always, limit_micros)
+        .await
 }
 
 #[tauri::command]

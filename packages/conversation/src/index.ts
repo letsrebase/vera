@@ -4,7 +4,7 @@ export { address, type Files, FilesContext, isPicture } from "./files";
 export { safeAddress } from "./Markdown";
 export { GROUP, type Mark, type Marked, Messages } from "./Messages";
 export { MODE_ICONS, ModeLine, ModeMenu } from "./Mode";
-export { NoticeLine, RunsLater, StopLine, TurnLine, Unknown } from "./Notes";
+export { LOW_LIMIT, NoticeLine, RunsLater, StopLine, TurnLine, Unknown } from "./Notes";
 export { called, FIRST, useRestarts } from "./providers";
 export { Refused } from "./Refused";
 export { Request } from "./Request";

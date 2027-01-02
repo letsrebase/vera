@@ -13,7 +13,9 @@ import {
 	setModelChoice,
 	setPaidGoesOn,
 } from "@vera/client";
+import { LOW_LIMIT } from "@vera/conversation";
 import {
+	Amount,
 	announce,
 	Button,
 	ChoiceCards,
@@ -87,6 +89,9 @@ const all = words({
 		retry: "Riprova",
 		unlisted: "Un account non dice quali modelli ha.",
 		/* The line of a job that stops without it says these words too. */
+		upTo: (limit: string) => `Fino a ${limit} al mese`,
+		monthLimit: "Al massimo al mese, in dollari",
+		turnOn: "Accendi",
 		goesOn: "Se i piani finiscono, continua con gli account a consumo",
 		goesOnMeans: "Vale per tutti i lavori e tutti gli agenti. Quegli account si pagano per quello che usi.",
 		saved: "Salvato",
@@ -140,6 +145,9 @@ const all = words({
 		retry: "Retry",
 		unlisted: "An account does not say which models it has.",
 		goesOn: "When plans run out, go on with accounts paid by use",
+		upTo: (limit: string) => `Up to ${limit} a month`,
+		monthLimit: "At most a month, in dollars",
+		turnOn: "Turn on",
 		goesOnMeans: "For all work and all agents. Those accounts are paid for what you use.",
 		saved: "Saved",
 	},
@@ -220,13 +228,18 @@ export function Choices({
 		});
 	};
 	// Not shown as said before the server has it: money hangs on it.
-	const goOn = (on: boolean) => {
+	const goOn = (on: boolean, limit?: number) => {
 		setAnswering(true);
-		void read(() => setPaidGoesOn(on)).then((ok) => {
+		void read(() => setPaidGoesOn(on, limit)).then((ok) => {
 			setAnswering(false);
-			if (ok) announce(say.saved);
+			if (!ok) return;
+			setLimiting(false);
+			announce(say.saved);
 		});
 	};
+	const format = useFormats();
+	/** The switch was turned with no limit set yet: its row asks for one. */
+	const [limiting, setLimiting] = useState(false);
 	/** The chain to keep of a row changed by hand. A row of the profile may show what is paid by use only because the
 	 * person's yes lets it in: saved as theirs it would stay after the yes is taken back, so of those only the one they
 	 * chose now is kept. With no yes to give there is no plan to spare, and all is theirs. */
@@ -338,7 +351,30 @@ export function Choices({
 				>
 					{paid && (
 						<div className={look.paid} data-setting="paid">
-							<Switch label={say.goesOn} detail={say.goesOnMeans} checked={!!shown?.paid_goes_on} onChange={goOn} />
+							<Switch
+								label={say.goesOn}
+								detail={
+									shown?.paid_goes_on && shown.limit_micros !== null
+										? say.upTo(format.money(shown.limit_micros / 1_000_000, "USD"))
+										: say.goesOnMeans
+								}
+								checked={!!shown?.paid_goes_on || limiting}
+								onChange={(on) => {
+									// Paid by use without a limit stays off: the yes sets one, in the same row.
+									if (on && shown?.limit_micros === null) setLimiting(true);
+									else if (limiting) setLimiting(false);
+									else goOn(on);
+								}}
+							/>
+							{limiting && (
+								<Amount
+									label={say.monthLimit}
+									start={LOW_LIMIT}
+									action={say.turnOn}
+									busy={answering}
+									onSet={(limit) => goOn(true, limit)}
+								/>
+							)}
 							{slow && <Waiting>{say.saving}</Waiting>}
 						</div>
 					)}

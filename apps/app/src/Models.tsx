@@ -880,7 +880,7 @@ function useResetting() {
 /** How long a window is, as omp names it: "5 Hour", "7 days". */
 const WINDOW = /^(\d+)\s*(hour|day)s?$/i;
 
-function Limit({ limit }: { limit: ModelLimit }) {
+export function Limit({ limit }: { limit: ModelLimit }) {
 	const say = useWords(all);
 	const format = useFormats();
 	const window = limit.window?.match(WINDOW);

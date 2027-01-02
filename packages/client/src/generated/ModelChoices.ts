@@ -23,4 +23,9 @@ unlisted: boolean,
  * Whether the person's chains go on with what is paid by use when their plans cannot: nothing when they have not
  * both a plan and an account paid by use, and there is nothing to say.
  */
-paid_goes_on: boolean | null, };
+paid_goes_on: boolean | null, 
+/**
+ * The person's limit in money for a month, in millionths of a dollar. Without one nothing paid by use takes over
+ * by itself, and saying it may sets one.
+ */
+limit_micros: number | null, };

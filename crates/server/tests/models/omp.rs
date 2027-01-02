@@ -22,7 +22,7 @@ use vera_protocol::{
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A computer of a person, with its runner.
-struct Computer {
+pub(crate) struct Computer {
     root: PathBuf,
     runner: Child,
     /// What starts its runner again.
@@ -32,7 +32,7 @@ struct Computer {
 }
 
 impl Computer {
-    async fn new(world: &World, person: &Person, omp: &Path) -> Self {
+    pub(crate) async fn new(world: &World, person: &Person, omp: &Path) -> Self {
         let (_, token) = world
             .t
             .db
@@ -129,7 +129,7 @@ impl Drop for Computer {
 
 /// The person starts a conversation with an agent of theirs and says `text` to it. With `model`, as
 /// `provider/model`, the agent has a choice of its own: that one of that account.
-async fn say(
+pub(crate) async fn say(
     world: &World,
     person: &Person,
     text: &str,
@@ -181,7 +181,7 @@ async fn say(
 }
 
 /// What happened in the conversation, once `done` holds of it.
-async fn until(
+pub(crate) async fn until(
     world: &World,
     person: &Person,
     conversation: ConversationId,
@@ -204,7 +204,7 @@ async fn until(
     }
 }
 
-fn turned(events: &[What]) -> bool {
+pub(crate) fn turned(events: &[What]) -> bool {
     events.iter().any(|e| matches!(e, What::Turn { .. }))
 }
 
@@ -797,7 +797,7 @@ async fn a_key_answers_at_the_plans_limit_only_after_a_yes() {
             &sara.session,
             "POST",
             &path,
-            Some(serde_json::json!({ "always": false })),
+            Some(serde_json::json!({ "always": false, "limit_micros": 1_000_000_000_u64 })),
         )
         .await;
     assert_eq!(status, 204, "{said}");

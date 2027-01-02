@@ -25,6 +25,7 @@ const live = (more: Partial<Live>): Live => ({
 		openStep: async () => null,
 		stopRunning: async () => {},
 		goOnPaid: async () => {},
+		raiseLimit: async () => {},
 		stopWaiting: async () => {},
 	},
 	agent: "Elia",

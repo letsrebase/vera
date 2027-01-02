@@ -11,6 +11,7 @@ import type { SignInTyped } from "./generated/SignInTyped";
 import type { SigningIn } from "./generated/SigningIn";
 import type { SpaceId } from "./generated/SpaceId";
 import type { Started } from "./generated/Started";
+import type { Use } from "./generated/Use";
 import { type Failed, type Stop, watch } from "./watch";
 
 export type { ModelAccount } from "./generated/ModelAccount";
@@ -31,7 +32,12 @@ export type { ModelWay } from "./generated/ModelWay";
 export type { SignInKind } from "./generated/SignInKind";
 export type { SignInTyped } from "./generated/SignInTyped";
 export type { SigningIn } from "./generated/SigningIn";
+export type { Purpose } from "./generated/Purpose";
+export type { SpendLimit } from "./generated/SpendLimit";
 export type { Started } from "./generated/Started";
+export type { Use } from "./generated/Use";
+export type { UsedBy } from "./generated/UsedBy";
+export type { UseRow } from "./generated/UseRow";
 
 export const modelProviders = () => invoke<ModelProvider[]>("model_providers");
 export const modelAccounts = () => invoke<ModelAccount[]>("model_accounts");
@@ -49,10 +55,16 @@ export const modelChoices = (agent: AgentId | null) => invoke<ModelChoices>("mod
 export const setModelChoice = (agent: AgentId | null, choice: ModelChoice) =>
 	invoke<ModelChoices>("set_model_choice", { agent, choice });
 /** Whether the chains go on with what is paid by use when the plans cannot. */
-export const setPaidGoesOn = (on: boolean) => invoke<ModelChoices>("set_paid_goes_on", { on });
+export const setPaidGoesOn = (on: boolean, limitMicros?: number) =>
+	invoke<ModelChoices>("set_paid_goes_on", { on, limitMicros: limitMicros ?? null });
+/** Use and cost: of everything, of one conversation or of one agent. */
+export const modelUse = (conversation: ConversationId | null, agent: AgentId | null) =>
+	invoke<Use>("model_use", { conversation, agent });
+/** The limit in money for what is paid by use, in millionths of a dollar: `null` takes it away. */
+export const setSpendLimit = (micros: number | null) => invoke<void>("set_spend_limit", { micros });
 /** A job that waits for its plan goes on with what is paid by use: this one, or from now on every one. */
-export const goOnJob = (conversation: ConversationId, always: boolean) =>
-	invoke<void>("go_on_job", { conversation, always });
+export const goOnJob = (conversation: ConversationId, always: boolean, limitMicros?: number) =>
+	invoke<void>("go_on_job", { conversation, always, limitMicros: limitMicros ?? null });
 /** The yes of one job, taken back. */
 export const stopPaying = (conversation: ConversationId) => invoke<void>("stop_paying", { conversation });
 /** The agent takes the person's own choice again. */
