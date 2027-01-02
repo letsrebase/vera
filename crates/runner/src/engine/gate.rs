@@ -3,6 +3,7 @@
 //! is said as [`Event::Judged`].
 
 use super::{Conversation, Engine, Error, locked};
+use crate::link::visible;
 use crate::{
     Job,
     journal::Journal,
@@ -21,8 +22,10 @@ use vera_omp::{
     Approval, Asked, Decision, EDITING, Event, Gate, Judged, LOOKING, Outside, Permission,
     Question, Session, Step,
 };
-use vera_protocol::{Grounds, Mode, Permissions, RuleId, Same, runner::Allowed};
+use vera_protocol::{Grounds, Mode, Permissions, Publication, RuleId, Same, runner::Allowed};
 
+/// The tool of ours that publishes.
+const PUBLISH: &str = vera_omp::OWN_TOOLS[2];
 /// How many commands that defined something are shown with the calls after them, and how much of each.
 const DEFINED: usize = 10;
 const LONGEST_DEFINED: usize = 1024;
@@ -52,6 +55,17 @@ pub(super) struct Gates {
     defined: Vec<String>,
     /// What the agent asks the person and has no answer to yet, by the id of its question.
     questions: HashMap<String, Vec<Asked>>,
+    /// Where the pull request of a call asked of the person would go, by the call.
+    plans: HashMap<String, crate::wall::Plan>,
+    /// The pull request the person said yes to, not published yet, or why there is none to ask about.
+    publishing: Option<Result<Approved, String>>,
+}
+
+/// A pull request the person said yes to: its words and where it goes.
+pub(super) struct Approved {
+    pub title: String,
+    pub body: String,
+    pub plan: crate::wall::Plan,
 }
 
 impl Gates {
@@ -62,6 +76,13 @@ impl Gates {
         self.told.clear();
         self.same.clear();
         self.questions.clear();
+        self.plans.clear();
+        self.publishing = None;
+    }
+
+    /// What was said yes to is published once.
+    pub(super) fn publishing(&mut self) -> Option<Result<Approved, String>> {
+        self.publishing.take()
     }
 
     /// What was weighed of a call that omp asks about now.
@@ -235,6 +256,23 @@ impl Engine {
         tokio::spawn(async move {
             let began = Instant::now();
             let Gate { id, facts } = gate;
+            // Before the call runs, what it is about to write in a folder worked in as it is: nothing else keeps how
+            // it was, and the person is to see the difference.
+            if place.branch.is_none() {
+                let writes = permission::written(&facts);
+                if !writes.is_empty() {
+                    let (into, folder) = (conversation.folder.clone(), place.folder.clone());
+                    let kept = tokio::task::spawn_blocking(move || {
+                        crate::review::noted(&into, &folder, &writes);
+                        let whole: Vec<String> = writes
+                            .iter()
+                            .map(|write| folder.join(write).display().to_string())
+                            .collect();
+                        permission::keep(&into.join(crate::review::BEFORE), &folder, &whole);
+                    });
+                    let _ = kept.await;
+                }
+            }
             // Telling what a call is reads the folder's code: only where a rule may let it by, or a card will ask.
             let ruled = !engine
                 .rules_here(&conversation, &job.folder.display().to_string())
@@ -398,6 +436,35 @@ impl Engine {
         facts: &Facts,
         same: Option<&Same>,
     ) -> Ruling {
+        // Publishing is asked in every mode, naming where it goes.
+        if facts.tool == PUBLISH {
+            return match self.plan_publish(conversation, place).await {
+                Ok(plan) => {
+                    let grounds = Grounds::Publishes(Box::new(Publication {
+                        address: plan.address.clone(),
+                        branch: plan.branch.clone(),
+                        repository: plan.repository.clone(),
+                        squashed: plan.squashed,
+                        replaces: plan.replaces.is_some(),
+                        // Written by the job: nothing in them hides or turns the order they are read in.
+                        messages: plan.messages.iter().map(|m| visible(m)).collect(),
+                        left_out: plan.left_out,
+                    }));
+                    locked(&conversation.gates)
+                        .plans
+                        .insert(facts.call.clone(), plan);
+                    Ruling::Ask(Verdict::by_rule(grounds))
+                }
+                // Nothing to ask about: the call is let through to be told why, and nothing leaves.
+                Err(error) => {
+                    locked(&conversation.gates).publishing = Some(Err(error.to_string()));
+                    Ruling::Go {
+                        by: None,
+                        verdict: None,
+                    }
+                }
+            };
+        }
         loop {
             let permissions = self.permissions(conversation, place.walled);
             let mode = permissions.mode;
@@ -632,7 +699,8 @@ impl Engine {
                 }));
                 let why = verdict.grounds.clone();
                 // What leaves carries no rule, whoever says that it does: a yes to it counts for none.
-                let same = same.filter(|_| !matches!(why, Grounds::Leaves { .. }));
+                let same =
+                    same.filter(|_| !matches!(why, Grounds::Leaves { .. } | Grounds::Publishes(_)));
                 said.push(judged(verdict));
                 said.push(Event::Permission(Permission {
                     id: id.clone(),
@@ -721,6 +789,16 @@ impl Engine {
         })?;
         if allowed {
             let mut gates = locked(&conversation.gates);
+            if facts.tool == PUBLISH {
+                let said = |name: &str| facts.input[name].as_str().unwrap_or_default().to_owned();
+                gates.publishing = gates.plans.remove(&facts.call).map(|plan| {
+                    Ok(Approved {
+                        title: said("title"),
+                        body: said("body"),
+                        plan,
+                    })
+                });
+            }
             gates.ran(&facts);
             if approves {
                 gates.allowed.insert(facts.call.clone(), By::Person);
