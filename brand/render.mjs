@@ -1,7 +1,7 @@
 // Draws every icon of Vera from the masters beside this file (the app's on each system, the site's and the server's),
-// and copies to `site/` what it takes from the rest of the repository. `node brand/render.mjs` writes all of it again;
-// `node brand/render.mjs <folder>` draws the alternatives there instead, for a choice. It needs Chrome. The masters are
-// the pebble of `packages/ui/src/faces`, drawn once: a mark stays as it is when the character changes.
+// and copies to `site/` what it takes from the rest of the repository. `node brand/render.mjs` writes all of it again
+// and needs Chrome. The masters are the pebble of `packages/ui/src/faces`, drawn once: a mark stays as it is when the
+// character changes.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -10,10 +10,6 @@ const here = import.meta.dirname;
 const root = join(here, "..");
 const puppeteer = createRequire(join(root, "apps/app/package.json"))("puppeteer-core");
 
-/* Which of the three drawings is Vera's mark. */
-const MARK = "ink";
-
-const INK = "#14171a";
 const master = (name) => readFileSync(join(here, name), "utf8");
 const inner = (svg) => svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"));
 /* The smaller a drawing is shown, the less it holds: as the app does. */
@@ -25,44 +21,12 @@ const pebble = (px, x, y, wide) => {
 	return `<svg x="${Math.round((x - side / 2) * 100) / 100}" y="${Math.round((y - side / 2) * 100) / 100}" width="${side}" height="${side}" viewBox="1.3 9.2 100 100">${inner(pebbleFor(px))}</svg>`;
 };
 
-const gradient = (id, from, to) =>
-	`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
-
-/* What each drawing puts on its tile, which spans x, y, t units. `ground` is its background. */
-const MARKS = {
-	paper: {
-		ground: gradient("ground", "#ffffff", "#e4e8eb"),
-		flat: "#ffffff",
-		draw: (px, x, y, t, wide) => `${shadow(x, y, t, wide, 0.2)}${pebble(px, x + t / 2, y + t * 0.515, t * wide)}`,
-	},
-	ink: {
-		ground: gradient("ground", "#2b3137", "#101214"),
-		flat: INK,
-		draw: (px, x, y, t, wide) => `${shadow(x, y, t, wide, 0.55)}${pebble(px, x + t / 2, y + t * 0.515, t * wide)}`,
-	},
-	eyes: {
-		ground:
-			'<radialGradient id="ground" cx="0.3" cy="0.28" r="0.95"><stop offset="0" stop-color="#ffe0a0"/><stop offset="0.52" stop-color="#ffc535"/><stop offset="1" stop-color="#cc9e3b"/></radialGradient>',
-		flat: "#ffc535",
-		draw: (px, x, y, t, wide) => {
-			/* The eyes alone, close: they span 52.5 units around 49.25, 52.5 of the drawing. */
-			const k = (t * wide) / 58;
-			const art = pebbleFor(px);
-			const glaze =
-				px > 48
-					? `<g fill="none" stroke="#fff" stroke-linecap="round" transform="translate(${x} ${y}) scale(${t / 100})"><path d="M62 87C75 85 86 76 90 63" stroke-width="4.6" opacity=".9"/><path d="M72 91C79 89 86 84 90 78" stroke-width="2.2" opacity=".8"/></g>`
-					: "";
-			return `<defs>${inner(art)}</defs>${glaze}<use href="#eyes" transform="translate(${x + t / 2 - 49.25 * k} ${y + t * 0.5 - 52.5 * k}) scale(${k})"/>`;
-		},
-	},
-};
-
-/* Where the pebble rests. */
-function shadow(x, y, t, wide, strength) {
-	return `<ellipse cx="${x + t / 2}" cy="${y + t * (0.515 + wide * 0.33)}" rx="${t * wide * 0.4}" ry="${t * wide * 0.05}" fill="#000" opacity="${strength}" filter="url(#soft)"/>`;
-}
-const SOFT =
-	'<filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="14"/></filter>';
+/* Where the pebble rests, and its soft shadow. */
+const shadow = (x, y, t, wide) =>
+	`<ellipse cx="${x + t / 2}" cy="${y + t * (0.515 + wide * 0.33)}" rx="${t * wide * 0.4}" ry="${t * wide * 0.05}" fill="#000" opacity="0.2" filter="url(#soft)"/>`;
+const DEFS =
+	'<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e4e8eb"/></linearGradient><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="14"/></filter>';
+const drawn = (px, x, y, t, wide) => `${shadow(x, y, t, wide)}${pebble(px, x + t / 2, y + t * 0.515, t * wide)}`;
 
 /* A tile with rounded corners whose curve starts gently, as the systems' own do. */
 function squircle(x, y, t, r) {
@@ -74,74 +38,65 @@ function squircle(x, y, t, r) {
 }
 
 /* How wide the pebble is on its tile: a small icon gives it more of the room. */
-const wideAt = (px) => (px <= 32 ? 0.84 : px <= 64 ? 0.78 : 0.72);
-const eyesWide = (px) => (px <= 32 ? 0.8 : 0.68);
-const widthOf = (name, px) => (name === "eyes" ? eyesWide(px) : wideAt(px));
+const wideAt = (px) => (px <= 32 ? 0.86 : px <= 64 ? 0.8 : 0.72);
 
 const document1024 = (px, body) =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 1024 1024">${body}</svg>`;
 
-/* A tile of this mark: `inset` from the edges, rounded by `radius`, with a shadow under it and light on its top edge
-   where the system draws none of its own. */
-function tile(name, px, { inset = 0, radius = 0, lifted = false, round = false, wide } = {}) {
-	const mark = MARKS[name];
+/* A tile of the mark: `inset` from the edges and rounded by `radius`. A white tile is lost on a white window, so where
+   nothing else sets it apart it has an edge, stronger when small. */
+function tile(px, { inset = 0, radius = 0, lifted = false, round = false, edge = false } = {}) {
 	const t = 1024 - inset * 2;
 	const shape = round ? `<circle cx="512" cy="512" r="${t / 2}"/>` : `<path d="${squircle(inset, inset, t, radius)}"/>`;
-	const drawn = shape.slice(0, -2);
+	const open = shape.slice(0, -2);
 	const lift =
 		lifted && px > 32
 			? `<filter id="lift" x="-20%" y="-20%" width="140%" height="145%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity="0.3"/></filter>`
 			: "";
+	/* At least one picture point wide. */
+	const line = Math.max(6, 1024 / px);
 	return document1024(
 		px,
-		`<defs>${mark.ground}${SOFT}${lift}<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${name === "ink" ? 0.22 : 0.7}"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="tile">${shape}</clipPath></defs>` +
-			`${drawn} fill="url(#ground)"${lift ? ' filter="url(#lift)"' : ""}/>` +
-			`<g clip-path="url(#tile)">${mark.draw(px, inset, inset, t, wide ?? widthOf(name, px))}</g>` +
-			(radius || round ? `${drawn} fill="none" stroke="url(#rim)" stroke-width="5"/>` : ""),
+		`<defs>${DEFS}${lift}<clipPath id="tile">${shape}</clipPath></defs>` +
+			`${open} fill="url(#ground)"${lift ? ' filter="url(#lift)"' : ""}/>` +
+			`<g clip-path="url(#tile)">${drawn(px, inset, inset, t, wideAt(px))}</g>` +
+			(edge ? `${open} fill="none" stroke="${px <= 48 ? "#9aa4ad" : "#d0d6db"}" stroke-width="${line}"/>` : ""),
 	);
 }
 
 /* The shape each system wants, from the same mark. */
-export const shapes = (name) => ({
+export const shapes = {
 	/* Apple's grid: a tile of 824 in 1024, with its own shadow. */
-	mac: (px) => tile(name, px, { inset: px <= 32 ? 64 : 100, radius: px <= 32 ? 200 : 185, lifted: true }),
+	mac: (px) => tile(px, { inset: px <= 32 ? 64 : 100, radius: px <= 32 ? 200 : 185, lifted: true, edge: px <= 32 }),
 	/* Windows and Linux draw nothing around an icon, so the tile takes nearly all of it. */
-	desktop: (px) => tile(name, px, { inset: 32, radius: 170 }),
+	desktop: (px) => tile(px, { inset: 32, radius: 170, edge: true }),
 	/* iOS and the home screen of a browser cut their own corners from a full square. */
-	full: (px) => tile(name, px),
-	rounded: (px) => tile(name, px, { inset: 32, radius: 170 }),
-	round: (px) => tile(name, px, { inset: 32, round: true }),
-});
+	full: (px) => tile(px),
+	rounded: (px) => tile(px, { inset: 32, radius: 170, edge: true }),
+	round: (px) => tile(px, { inset: 32, round: true, edge: true }),
+};
 
-/* Android's adaptive layers are 108 units of which a circle of 66 is always seen. The eyes alone sit nearer the
-   middle, since their tile is cut by the launcher. */
-const foreground = (name, px) =>
-	document1024(
-		px,
-		`<defs>${MARKS[name].ground}${SOFT}</defs>${MARKS[name].draw(px, 0, 0, 1024, name === "eyes" ? 0.48 : 0.56)}`,
-	);
+/* Android's adaptive layers are 108 units of which a circle of 66 is always seen. */
+const foreground = (px) => document1024(px, `<defs>${DEFS}</defs>${drawn(px, 0, 0, 1024, 0.56)}`);
 /* The shape alone, for the themed icons of Android: the system gives it one colour. The eyes are holes. */
-const monochrome = (name, px) => {
-	const holes = '<ellipse cx="34.5" cy="54" rx="12" ry="12.5"/><ellipse cx="64" cy="51" rx="10.8" ry="11.25"/>';
-	const pupils = '<circle cx="34.5" cy="54" r="5.6"/><circle cx="64" cy="51" r="5"/>';
-	const eyesOnly = name === "eyes";
-	const k = (1024 * (eyesOnly ? 0.48 : 0.56)) / (eyesOnly ? 58 : 95.5);
-	const place = `translate(${512 - (eyesOnly ? 49.25 : 51.3) * k} ${512 - (eyesOnly ? 52.5 : 59.2) * k}) scale(${k})`;
+const monochrome = (px) => {
+	const k = (1024 * 0.56) / 95.5;
 	/* Only the transparency of this layer is read: what is cut is cut by a mask. */
-	const cut = eyesOnly
-		? `<g fill="#fff">${holes}</g><g fill="#000">${pupils}</g>`
-		: `<rect width="100" height="100" fill="#fff"/><g fill="#000">${holes}</g><g fill="#fff">${pupils}</g>`;
-	const shape = eyesOnly
-		? '<rect width="100" height="100"/>'
-		: '<path d="M5 66C3 48 17 31 39 27C58 23 78 29 89 43C99 56 98 74 85 83C74 91 57 92 42 91C19 90 6 82 5 66Z"/>';
+	const cut =
+		'<rect width="100" height="100" fill="#fff"/><g fill="#000"><ellipse cx="34.5" cy="54" rx="12" ry="12.5"/><ellipse cx="64" cy="51" rx="10.8" ry="11.25"/></g><g fill="#fff"><circle cx="34.5" cy="54" r="5.6"/><circle cx="64" cy="51" r="5"/></g>';
 	return document1024(
 		px,
-		`<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">${cut}</mask><g transform="${place}" fill="#fff" mask="url(#cut)">${shape}</g>`,
+		`<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">${cut}</mask><g transform="translate(${512 - 51.3 * k} ${512 - 59.2 * k}) scale(${k})" fill="#fff" mask="url(#cut)"><path d="M5 66C3 48 17 31 39 27C58 23 78 29 89 43C99 56 98 74 85 83C74 91 57 92 42 91C19 90 6 82 5 66Z"/></g>`,
 	);
 };
 /* In a browser's tab the pebble stands alone: a tile would only make it smaller. */
-const tab = (name, px) =>
-	name === "eyes" ? tile(name, px, { radius: 200 }) : document1024(px, pebble(Math.min(px, 32), 512, 512, 1004));
+const tab = (px) => document1024(px, pebble(Math.min(px, 32), 512, 512, 1004));
+
+/* What a link to the site shows: the mark and the name, on the ground of the app. */
+const social = () => {
+	const word = inner(master("wordmark.svg"));
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#e8ebed"/><svg x="235" y="165" width="300" height="300" viewBox="0 0 1024 1024">${inner(shapes.mac(1024))}</svg><svg x="575" y="215" width="410" height="200" viewBox="28 -732 2090 744" fill="#14171a">${word}</svg></svg>`;
+};
 
 /* ---------- drawing ---------- */
 export async function studio() {
@@ -152,28 +107,14 @@ export async function studio() {
 	});
 	const page = await browser.newPage();
 	return {
-		async png(svg, px, { opaque = false } = {}) {
-			await page.setViewport({ width: px, height: px });
+		async png(svg, px, { opaque = false, height = px } = {}) {
+			await page.setViewport({ width: px, height });
 			await page.setContent(`<!doctype html><style>html,body{margin:0}svg{display:block}</style>${svg}`);
 			return Buffer.from(await page.screenshot({ omitBackground: !opaque }));
-		},
-		/* A part of a picture of the app, as WebP. */
-		async part(png, [x, y, width, height]) {
-			await page.setViewport({ width: 1800, height: 1200 });
-			await page.setContent(
-				`<!doctype html><style>html,body{margin:0}img{display:block}</style><img src="data:image/png;base64,${png.toString("base64")}">`,
-			);
-			return Buffer.from(await page.screenshot({ type: "webp", quality: 84, clip: { x, y, width, height } }));
 		},
 		close: () => browser.close(),
 	};
 }
-
-/* What of each picture of the README the site shows: all of it, and for a phone the column that reads there. */
-const SCREENS = {
-	job: [150, 100, 990, 1080],
-	today: [150, 140, 990, 690],
-};
 
 /* An .ico is a list of pictures, each a whole PNG. */
 function ico(pictures) {
@@ -244,10 +185,10 @@ const put = (path, data) => {
 	writeFileSync(path, data);
 };
 
-/** Every icon of the mark `name`, written where each is read from. */
-async function everything(name) {
+/** Every icon of the mark, written where each is read from. */
+async function everything() {
 	const draw = await studio();
-	const shape = shapes(name);
+	const shape = shapes;
 	const icons = join(root, "apps/app/src-tauri/icons");
 	const site = join(root, "site");
 	const write = async (path, svg, px, options) => put(path, await draw.png(svg, px, options));
@@ -276,8 +217,8 @@ async function everything(name) {
 		const at = join(android, `mipmap-${density}`);
 		await write(join(at, "ic_launcher.png"), shape.rounded(48 * scale), 48 * scale);
 		await write(join(at, "ic_launcher_round.png"), shape.round(48 * scale), 48 * scale);
-		await write(join(at, "ic_launcher_foreground.png"), foreground(name, 108 * scale), 108 * scale);
-		await write(join(at, "ic_launcher_monochrome.png"), monochrome(name, 108 * scale), 108 * scale);
+		await write(join(at, "ic_launcher_foreground.png"), foreground(108 * scale), 108 * scale);
+		await write(join(at, "ic_launcher_monochrome.png"), monochrome(108 * scale), 108 * scale);
 	}
 	put(
 		join(android, "mipmap-anydpi-v26/ic_launcher.xml"),
@@ -293,29 +234,20 @@ async function everything(name) {
 		join(android, "values/ic_launcher_background.xml"),
 		`<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="ic_launcher_background">${MARKS[name].flat}</color>
+  <color name="ic_launcher_background">#FFFFFF</color>
 </resources>
 `,
 	);
 
 	/* The site, and the tab of the server's pages. */
-	put(join(site, "favicon.ico"), ico(await many([16, 32, 48], (px) => tab(name, px))));
-	const favicon = tab(name, 64).replace(/ width="64" height="64"/, "");
+	put(join(site, "favicon.ico"), ico(await many([16, 32, 48], tab)));
+	const favicon = tab(64).replace(/ width="64" height="64"/, "");
 	put(join(site, "favicon.svg"), `${favicon}\n`);
 	put(join(root, "crates/server/assets/icon.svg"), `${favicon}\n`);
 	await write(join(site, "apple-touch-icon.png"), shape.full(180), 180, { opaque: true });
 	/* What Google's consent screen takes: a square of 120, plain background, no words. */
 	await write(join(here, "consent-120.png"), shape.full(120), 120, { opaque: true });
-	for (const [screen, column] of Object.entries(SCREENS)) {
-		for (const theme of ["light", "dark"]) {
-			/* Each page of the site shows the screens in its own language. */
-			for (const name of [`${screen}-${theme}`, `${screen}-${theme}-it`]) {
-				const picture = readFileSync(join(root, `docs/images/${name}.png`));
-				put(join(site, `screens/${name}.webp`), await draw.part(picture, [0, 0, 1800, 1200]));
-				put(join(site, `screens/${name}-phone.webp`), await draw.part(picture, column));
-			}
-		}
-	}
+	await write(join(site, "social.png"), social(), 1200, { height: 630, opaque: true });
 	await draw.close();
 
 	copyFileSync(
@@ -323,44 +255,7 @@ async function everything(name) {
 		join(site, "fonts/instrument-sans-latin.woff2"),
 	);
 	copyFileSync(join(root, "third_party/instrument-sans/LICENSE"), join(site, "fonts/LICENSE"));
-	/* The one who greets on the page is the one of the server's pages, which a test keeps like the app's. */
-	copyFileSync(join(root, "crates/server/assets/greeter.js"), join(site, "greeter.js"));
-	const greeter = readFileSync(join(root, "crates/server/assets/greeter.svg"), "utf8").trim();
-	const page = join(site, "index.html");
-	put(
-		page,
-		readFileSync(page, "utf8").replace(
-			/(<!-- greeter -->)[\s\S]*?(\n\t*<!-- \/greeter -->)/,
-			(_, open, close) => `${open}\n\t\t\t\t\t${greeter}${close}`,
-		),
-	);
 }
 
-/** Each alternative at the sizes a choice is made on. */
-async function alternatives(folder) {
-	const draw = await studio();
-	for (const name of Object.keys(MARKS)) {
-		const shape = shapes(name);
-		for (const [of, px] of [
-			["mac", 1024],
-			["mac", 128],
-			["mac", 32],
-			["mac", 16],
-			["full", 1024],
-			["full", 120],
-			["rounded", 192],
-			["round", 192],
-		])
-			put(join(folder, `${name}-${of}-${px}.png`), await draw.png(shape[of](px), px));
-		for (const px of [16, 32, 64]) put(join(folder, `${name}-tab-${px}.png`), await draw.png(tab(name, px), px));
-		put(join(folder, `${name}-foreground-432.png`), await draw.png(foreground(name, 432), 432));
-		put(join(folder, `${name}-monochrome-432.png`), await draw.png(monochrome(name, 432), 432));
-	}
-	await draw.close();
-}
-
-if (process.argv[2]) await alternatives(process.argv[2]);
-else {
-	mkdirSync(join(root, "site/fonts"), { recursive: true });
-	await everything(MARK);
-}
+mkdirSync(join(root, "site/fonts"), { recursive: true });
+await everything();

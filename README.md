@@ -1,3 +1,5 @@
+<img src="apps/app/src-tauri/icons/128x128@2x.png" width="96" alt="">
+
 # Vera
 
 Vera is an app where you and your agents work together. You give a job to an agent with a name and a face; it works on your computer or on a server of yours, and you follow it, correct it and decide what it may not do alone.

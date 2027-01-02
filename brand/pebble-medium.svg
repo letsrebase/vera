@@ -15,7 +15,7 @@
 		</g>
 		<ellipse cx="31" cy="38" rx="17" ry="7.5" transform="rotate(-23 31 38)" fill="#fff" opacity="0.3"/>
 	</g>
-	<g id="eyes">
+	<g>
 		<ellipse cx="34.5" cy="54.9" rx="12" ry="12.5" fill="#8c6d3a" opacity="0.26"/>
 		<ellipse cx="34.5" cy="54" rx="12" ry="12.5" fill="#fff"/>
 		<circle cx="34.5" cy="54" r="8.88" fill="#846b34"/>
