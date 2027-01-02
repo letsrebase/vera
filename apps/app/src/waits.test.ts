@@ -449,13 +449,13 @@ const FAILURES: Record<string, Failing> = {
 		seed: failing(world(), "watch_conversation"),
 		go: (page) => row(page, "Catalogo di primavera"),
 		mark: "main [data-wait]",
-		says: "non si può leggere",
+		says: "Non riesco a leggere questa conversazione",
 	},
 	"a conversation the device cannot read": {
 		seed: { state: world(), unreadable: true },
 		go: (page) => row(page, "Catalogo di primavera"),
 		mark: "main [data-wait]",
-		says: "non si può leggere",
+		says: "Non riesco a leggere questa conversazione",
 	},
 	"the chat with an agent": {
 		seed: failing(world({ team }), "chat"),
@@ -466,7 +466,7 @@ const FAILURES: Record<string, Failing> = {
 	"a request on Today": {
 		seed: failing(asks, "watch_work"),
 		mark: "main [data-of]",
-		says: "La richiesta non si è potuta leggere.",
+		says: "Non riesco a leggere la richiesta.",
 	},
 	devices: {
 		seed: failing(world(), "devices", "offline"),
@@ -535,7 +535,7 @@ const FAILURES: Record<string, Failing> = {
 			await page.keyboard.press("Enter");
 		},
 		mark: "section[aria-labelledby=join] [data-wait]",
-		says: "Codice non valido",
+		says: "Codice sbagliato",
 	},
 	"this computer": {
 		seed: failing(world(alone), "connect_computer", "Il computer non risponde."),
@@ -555,7 +555,7 @@ const FAILURES: Record<string, Failing> = {
 			await press(page, "Nuova cartella", "[role=menuitem], [role=menuitemradio]");
 		},
 		mark: 'button[aria-label="Lavora in una cartella"] > [data-wait]',
-		says: "non si affida",
+		says: "non si può dare",
 	},
 	"a fingerprint": {
 		seed: failing(world(), "save_finger", "offline"),
@@ -636,7 +636,7 @@ const FAILURES: Record<string, Failing> = {
 			await press(page, "Cancellala", "[data-inline] button");
 		},
 		mark: "main [data-wait]",
-		says: "non si è potuta cancellare",
+		says: "Non sono riuscito a cancellare",
 	},
 	"signing out of a copy that does not open": {
 		seed: { state: world({ access: { is: "stopped", problem: "wrong_key" } }), fails: { sign_out: NO } },
@@ -666,8 +666,8 @@ test.each(Object.keys(FAILURES))(
 
 test("a request that could not be read is asked for again by its button", async () => {
 	const page = await open(failing(asks, "watch_work"));
-	await has(page, "La richiesta non si è potuta leggere.");
-	await announced(page, "La richiesta non si è potuta leggere.");
+	await has(page, "Non riesco a leggere la richiesta.");
+	await announced(page, "Non riesco a leggere la richiesta.");
 	const before = (await calls(page, "watch_work")).length;
 	await page.click('main button[aria-label="Riprova"]');
 	await page.waitForFunction(
@@ -683,7 +683,7 @@ test("once this computer is let in, nothing offers to cancel what goes on", asyn
 	await computer(page);
 	await page.evaluate(() => window.core.connecting({ is: "installing", name: "Portatile" }));
 	await has(page, "Avvio");
-	await has(page, "Sta impiegando più del solito.");
+	await has(page, "Ci sta mettendo più del solito.");
 	expect(await page.$$eval('section[aria-label="Questo computer"] button', (all) => all.length)).toBe(0);
 	await page.done();
 }, 30_000);
@@ -751,7 +751,7 @@ test("a short wait shows nothing, and one that is shown does not flash", async (
 
 test("a wait that goes on says so, and offers the way out", async () => {
 	const page = await open({ state: world(), silent: ["watch_list"] }, { ready: "#root > div" });
-	await has(page, "Sta impiegando più del solito.");
+	await has(page, "Ci sta mettendo più del solito.");
 	expect(await page.evaluate(() => document.querySelector("#root button")?.textContent)).toBe("Riprova");
 	await page.done();
 }, 30_000);

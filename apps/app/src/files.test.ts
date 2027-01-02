@@ -237,7 +237,7 @@ test("that the files could not be got back is said until something is sent", asy
 	const page = await open({ state: { ...atWork([]), returned: [back] }, fails: { refill_files: "offline" } });
 	await openTalk(page, "Visita al cantiere");
 	await press(page, "Modifica", "main button");
-	const line = "Per riprendere i file serve la connessione.";
+	const line = "Per riavere i file serve la connessione.";
 	await announced(page, line);
 	await page.type(field, "Intanto ciao");
 	await page.keyboard.press("Enter");

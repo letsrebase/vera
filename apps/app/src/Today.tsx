@@ -36,8 +36,8 @@ const all = words({
 		entered: "Un programma è entrato e usa Vera a tuo nome",
 		mine: "È mio",
 		away: "Mandalo via",
-		copyFailed: "La copia di oggi dei tuoi dati non è riuscita. Vera riprova da sola.",
-		diskLow: "Il disco di questo computer è quasi pieno: Vera può smettere di salvare. Libera spazio.",
+		copyFailed: "Oggi la copia dei tuoi dati non è riuscita. Vera riprova da sola.",
+		diskLow: "Il disco è quasi pieno: libera spazio, o Vera può smettere di salvare.",
 	},
 	en: {
 		requests: plural({ one: "One request for you", other: "{n} requests for you" }),
@@ -55,8 +55,8 @@ const all = words({
 		entered: "A program got in and uses Vera as you",
 		mine: "It is mine",
 		away: "Send it away",
-		copyFailed: "Today's copy of your data did not work. Vera tries again by itself.",
-		diskLow: "The disk of this computer is almost full: Vera may stop saving. Free some room.",
+		copyFailed: "Today’s copy of your data failed. Vera will try again.",
+		diskLow: "The disk is almost full: free some space, or Vera may stop saving.",
 	},
 });
 

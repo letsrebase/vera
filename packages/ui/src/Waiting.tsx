@@ -7,8 +7,8 @@ import look from "./Waiting.module.css";
 import { useLong } from "./waits";
 
 const all = words({
-	it: { long: "Sta impiegando più del solito." },
-	en: { long: "It is taking longer than usual." },
+	it: { long: "Ci sta mettendo più del solito." },
+	en: { long: "This is taking longer than usual." },
 });
 
 /** What a wait that goes on too long says, and the way out of it. */

@@ -10,7 +10,7 @@ const all = words({
 		seen: "Visto dal server",
 		from: "Da",
 		at: "Quando",
-		open: "Su questo computer manca la protezione: Vera chiederà conferma ogni volta, prima di ogni comando e modifica.",
+		open: "Questo computer non ha la protezione: Vera ti chiede prima di ogni comando e modifica.",
 	},
 	en: {
 		asks: "asks to be let in",
@@ -18,7 +18,7 @@ const all = words({
 		seen: "Seen by the server",
 		from: "From",
 		at: "When",
-		open: "This computer lacks the protection: Vera will ask each time, before every command and change.",
+		open: "This computer has no protection: Vera asks you before every command and change.",
 	},
 });
 

@@ -72,7 +72,7 @@ test("a folder not shared is chosen there on its own computer, and elsewhere say
 test("a folder shared after the card says how the work is written before its yes", () => {
 	const shared = [{ path: "/Users/luca/Foto", copy: true }];
 	const view = render(card(live({ folders: { computer: "c1", shared } })));
-	expect(view.container.textContent).toContain("your files stay as they are");
+	expect(view.container.textContent).toContain("your files don’t change");
 	expect(button(view.container, "Work there")).toBeDefined();
 });
 

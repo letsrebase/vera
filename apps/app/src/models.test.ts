@@ -143,8 +143,8 @@ describe("connecting", () => {
 		expect(groups.map(([label]) => label)).toEqual(["Abbonamenti", "A consumo"]);
 		expect(groups[0]?.[1]).toContain("ChatGPT Plus/Pro");
 		expect(groups[1]?.[1]).toContain("DeepSeek");
-		expect(groups[1]?.[1]).toContain("Vuole le credenziali cloud di una macchina");
-		expect(groups[1]?.[1]).toContain("un server condiviso non lo raggiunge");
+		expect(groups[1]?.[1]).toContain("Serve l’accesso cloud di una macchina");
+		expect(groups[1]?.[1]).toContain("da un server condiviso non si raggiunge");
 		expect(groups[1]?.[1]).toContain("Spento dall'amministratore");
 		// Nothing to press where nothing can be connected.
 		const pressable = await page.$$eval("main section[aria-label] button", (all) => all.map((b) => b.textContent));
@@ -425,7 +425,7 @@ describe("connecting", () => {
 		const page = await onModels();
 		for (const [end, said] of [
 			["interrupted", "Il collegamento si è interrotto sul server."],
-			["expired", "Il tempo è scaduto: un collegamento dura 10 minuti."],
+			["expired", "Tempo scaduto: hai 10 minuti per collegarti."],
 			["refused", "Il fornitore ha rifiutato il collegamento."],
 		] as const) {
 			await page.evaluate((s) => window.core.signIns([s]), SIGN_INS[end]);
@@ -456,7 +456,7 @@ describe("connecting", () => {
 				.find((b) => b.textContent === "Copilot")
 				?.click(),
 		);
-		await has(page, "il fornitore può metterci qualche secondo");
+		await has(page, "può volerci qualche secondo");
 		await page.waitForSelector("[data-status=working]");
 		await page.waitForFunction(() => !document.body.innerText.includes("qualche secondo"));
 		expect(await calls(page, "start_model_sign_in")).toHaveLength(1);
@@ -715,7 +715,7 @@ describe("the choice of models", () => {
 	test("asks one yes about money, off until given", async () => {
 		const page = await onModels({ state: withAgents({ paidGoesOn: false }) });
 		await unfold(page, "Altro");
-		await has(page, "Se i piani finiscono, continua con gli account a consumo");
+		await has(page, "Quando i piani finiscono, continua a consumo");
 		expect(await checked(page)).toBe(false);
 		await page.click(yes);
 		await announced(page, "Salvato");

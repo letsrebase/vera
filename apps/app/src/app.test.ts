@@ -277,7 +277,7 @@ describe("what did not go", () => {
 	test.each([
 		["outdated", "troppo vecchia per il server", true],
 		["too_long", "è troppo grande", true],
-		["not_allowed", "Non hai il permesso", false],
+		["not_allowed", "Qui non puoi scrivere", false],
 		["unknown", "non esiste più", false],
 	] as const)(
 		"says why a message was refused: %s",
@@ -373,7 +373,7 @@ describe("the connection", () => {
 	}, 30_000);
 
 	test.each([
-		["signed_out", "Il server non accetta questo accesso"],
+		["signed_out", "Il server non accetta più questo accesso"],
 		["outdated", "troppo vecchia per il server"],
 	])(
 		"says %s plainly",
@@ -394,8 +394,8 @@ describe("the connection", () => {
 			}),
 		});
 		await openTalk(page, "Lunga");
-		expect(await text(page)).not.toContain("Sto recuperando");
-		await has(page, "Sto recuperando i messaggi");
+		expect(await text(page)).not.toContain("Recupero");
+		await has(page, "Recupero i messaggi");
 		await page.done();
 	}, 30_000);
 });
@@ -713,7 +713,7 @@ describe("what appears by itself is told to a screen reader", () => {
 			state: world({ conversations: [{ ...talk("c3", "Lunga"), behind: true }], messages: { c3: [] } }),
 		});
 		await openTalk(page, "Lunga");
-		await announced(page, "Sto recuperando i messaggi");
+		await announced(page, "Recupero i messaggi");
 		await page.done();
 	}, 30_000);
 });
@@ -721,7 +721,7 @@ describe("what appears by itself is told to a screen reader", () => {
 test("a conversation that cannot be read says so", async () => {
 	const page = await open({ state: world(), unreadable: true });
 	await openTalk(page, "Visita al cantiere");
-	await has(page, "non si può leggere dalla copia sul dispositivo");
+	await has(page, "Non riesco a leggere questa conversazione");
 	await page.done();
 }, 30_000);
 
@@ -758,7 +758,7 @@ describe("a second look", () => {
 		const page = await open({ state: world(), longest: 20, fails: { say: "storage" } });
 		await openTalk(page, "Visita al cantiere");
 		await page.type("textarea", "a".repeat(19));
-		await announced(page, "Vicino alla lunghezza massima di un messaggio.");
+		await announced(page, "Il messaggio è quasi al limite di lunghezza.");
 		await page.keyboard.press("Enter");
 		await announced(page, "Il messaggio non è stato salvato sul dispositivo. Riprova.");
 		await page.done();

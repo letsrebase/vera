@@ -44,36 +44,33 @@ import look from "./Way.module.css";
 const all = words({
 	it: {
 		title: "Crea il tuo account",
-		waits: "Il tuo primo agente ti aspetta.",
 		back_in: "Rientra",
 		hello: "Rieccoti, {name}",
 		invited: "{by} ti ha invitato in",
 		invitedAccount: "Ti hanno invitato in Vera.",
-		team: "Il team vede i lavori di {team}. Chat e password restano solo tue.",
+		team: "Il team vede i lavori di {team}. Le tue chat le vedi solo tu.",
 		outside: "Continua con {provider}",
 		or: "oppure",
 		mail: "La tua mail",
 		next: "Continua",
-		nothing: "Questo server non manda mail e non ha Google: da qui non si può entrare.",
+		nothing: "Questo server non manda mail e non ha l’accesso con Google: non si può entrare.",
 		without: "Prova senza account",
-		withoutMore: "Resta tutto su questo Mac: niente telefono, team o copia se si rompe.",
+		withoutMore: "Resta tutto su questo Mac: niente telefono né team, e se si rompe perdi tutto.",
 		check: "Controlla la mail",
 		sentTo: "Abbiamo mandato 6 numeri a",
 		numbers: "I 6 numeri",
-		fill: "Se il dispositivo lo permette, si compilano da soli.",
 		resend: "Non è arrivata? Rimandala",
 		resendIn: "Puoi rimandarla tra {n} s",
 		resent: "Mandata di nuovo.",
 		lost: "Non hai più la mail? Usa un codice",
 		address: "Cambia indirizzo",
 		ask: "Come ti chiami?",
-		askMore: "Così i tuoi agenti sanno come salutarti.",
 		name: "Il tuo nome",
 		enter: "Entra",
 		finger: "Entra con l'impronta",
 		useMail: "Usa la mail",
 		waiting: "Continua nel browser",
-		waitingMore: "Fai quello che chiede la pagina che si è aperta: poi torni qui da solo.",
+		waitingMore: "Segui la pagina che si è aperta, poi torni qui da solo.",
 		again: "Apri di nuovo il browser",
 		cancel: "Annulla",
 		back: "Indietro",
@@ -81,60 +78,57 @@ const all = words({
 		left: "Hai lasciato l'invito. Se cambi idea, riapri il link nella mail.",
 		entering: "Accesso in corso…",
 		retry: "Riprova",
-		asking: "Chiedo al server come si entra",
+		asking: "Mi collego al server",
 		checking: "Controllo l'accesso",
 		ended:
-			"L'accesso è terminato da un altro dispositivo o è scaduto, e la copia su questo dispositivo è stata cancellata.",
-		kept: "L'accesso di questo dispositivo è terminato, ma alcuni messaggi non erano partiti: restano qui. Entra con lo stesso account per inviarli.",
+			"Questo dispositivo è stato scollegato o l’accesso è scaduto: la copia qui è stata cancellata.",
+		kept: "Questo dispositivo è scollegato, ma alcuni messaggi non erano partiti: restano qui. Entra con lo stesso account per inviarli.",
 		offline:
-			"Il server non ha risposto al ritorno dal browser. Controlla la connessione, poi apri di nuovo il browser.",
-		expired: "Il ritorno dal browser non era più valido. Apri di nuovo il browser.",
+			"Il server non ha risposto. Controlla la connessione e riapri il browser.",
+		expired: "La pagina nel browser è scaduta: aprila di nuovo.",
 	},
 	en: {
 		title: "Create your account",
-		waits: "Your first agent is waiting.",
 		back_in: "Get back in",
 		hello: "Welcome back, {name}",
 		invited: "{by} invited you to",
-		invitedAccount: "You are invited to Vera.",
-		team: "The team sees the work of {team}. Chats and passwords stay yours.",
+		invitedAccount: "You’ve been invited to Vera.",
+		team: "The team sees the work in {team}. Your chats stay private.",
 		outside: "Continue with {provider}",
 		or: "or",
 		mail: "Your email",
 		next: "Continue",
-		nothing: "This server sends no mail and has no Google: nobody can get in from here.",
+		nothing: "This server has no email and no Google sign-in: nobody can sign in.",
 		without: "Try without an account",
-		withoutMore: "Everything stays on this Mac: no phone, no team, no copy if it breaks.",
-		check: "Check your mail",
+		withoutMore: "Everything stays on this Mac: no phone or team, and if it breaks it’s all gone.",
+		check: "Check your email",
 		sentTo: "We sent 6 numbers to",
 		numbers: "The 6 numbers",
-		fill: "Where your device allows, they fill by themselves.",
 		resend: "Did not arrive? Send it again",
 		resendIn: "You can send it again in {n} s",
 		resent: "Sent again.",
-		lost: "No mailbox any more? Use a code",
+		lost: "Lost your mailbox? Use a code",
 		address: "Change address",
 		ask: "What is your name?",
-		askMore: "So that your agents know how to greet you.",
 		name: "Your name",
 		enter: "Enter",
 		finger: "Sign in with your fingerprint",
-		useMail: "Use your mail",
+		useMail: "Use your email",
 		waiting: "Continue in the browser",
-		waitingMore: "Do what the page that opened asks: you come back here by yourself.",
+		waitingMore: "Follow the page that opened, then you come back here on your own.",
 		again: "Open the browser again",
 		cancel: "Cancel",
 		back: "Back",
 		leave: "Leave the invitation",
-		left: "You left the invitation. If you change your mind, open the link in the mail again.",
+		left: "You left the invitation. If you change your mind, open the link in the email again.",
 		entering: "Signing in…",
-		retry: "Retry",
-		asking: "Asking the server how to get in",
+		retry: "Try again",
+		asking: "Connecting to the server",
 		checking: "Checking your sign-in",
-		ended: "Your access was ended from another device or ran out, and the copy on this device was erased.",
-		kept: "This device is no longer signed in, but some messages had not left: they stay here. Get in with the same account to send them.",
-		offline: "The server did not answer on the way back from the browser. Check your connection, then open it again.",
-		expired: "The way back from the browser was no longer valid. Open the browser again.",
+		ended: "This device was signed out or its sign-in expired: the copy here was erased.",
+		kept: "This device is signed out, but some messages hadn’t been sent: they stay here. Sign in with the same account to send them.",
+		offline: "The server didn’t answer. Check your connection and open the browser again.",
+		expired: "The browser page expired: open it again.",
 	},
 });
 
@@ -357,7 +351,6 @@ export function SignIn({
 					error={codeError && why ? why : undefined}
 					autoFocus
 				/>
-				<p className={look.hint}>{say.fill}</p>
 				{/* Checked by themselves once: when that did not reach the server, the same ones are sent again by hand. */}
 				{failed && !codeError && code.length === 6 && (
 					<Button {...attends} kind="main" busy={busy} onClick={() => typed(code)}>
@@ -470,7 +463,7 @@ export function SignIn({
 			<h1 ref={heading} tabIndex={-1}>
 				{title}
 			</h1>
-			{step === "start" && !invite?.team && !note && <p>{invite ? say.invitedAccount : say.waits}</p>}
+			{step === "start" && invite && !invite.team && !note && <p>{say.invitedAccount}</p>}
 			{/* The browser is the person's to finish: nothing says it is taking long, and the buttons are the way out. */}
 			{step === "waiting" && (
 				<Waiting long={false} className={look.said ?? ""}>
@@ -484,7 +477,6 @@ export function SignIn({
 					{say.sentTo} <strong>{sent}</strong>
 				</p>
 			)}
-			{step === "name" && <p>{say.askMore}</p>}
 			{step === "start" && left && !invited && <p>{say.left}</p>}
 			{step === "start" && asking && <Waiting className={look.said ?? ""}>{say.asking}</Waiting>}
 			{why && !codeError && <Notice tone="warning">{why}</Notice>}

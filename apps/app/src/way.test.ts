@@ -57,7 +57,7 @@ describe("the way in", () => {
 		await title(page, "Continua nel browser");
 		expect((await greeter(page)).mood).toBe("curious");
 		await page.evaluate(() => window.core.access({ is: "waiting", note: "expired" }));
-		await has(page, "Il ritorno dal browser non era più valido");
+		await has(page, "La pagina nel browser è scaduta");
 		expect((await greeter(page)).mood).toBe("sorry");
 		await page.evaluate(() => window.core.access({ is: "entering" }));
 		await title(page, "Accesso in corso…");
@@ -90,7 +90,7 @@ describe("the way in", () => {
 		await press(page, "Apri di nuovo il browser");
 		await page.waitForFunction(() => window.core.calls.filter(([name]) => name === "sign_in_outside").length === 2);
 		await page.evaluate(() => window.core.access({ is: "waiting", note: "expired" }));
-		await has(page, "Il ritorno dal browser non era più valido");
+		await has(page, "La pagina nel browser è scaduta");
 		await press(page, "Annulla");
 		await title(page, "Crea il tuo account");
 		// The core says what becomes of it: the link, then the app.
@@ -134,7 +134,7 @@ describe("the way in", () => {
 			true,
 		);
 		await page.type(field, "111111");
-		await has(page, "I numeri non sono giusti");
+		await has(page, "Numeri sbagliati");
 		// They stay to be compared with the mail, and the next ones take their place.
 		expect(await page.$eval(field, (e) => (e as HTMLInputElement).value)).toBe("111111");
 		await page.type(field, "123456");
@@ -184,7 +184,7 @@ describe("the way in", () => {
 		});
 		await title(page, "Studio Nord");
 		await has(page, "Luca Ferri ti ha invitato in");
-		await has(page, "Chat e password restano solo tue.");
+		await has(page, "Le tue chat le vedi solo tu.");
 		expect(await page.$eval("input[type=email]", (e) => (e as HTMLInputElement).value)).toBe("giulia@example.com");
 		await page.done();
 	}, 30_000);
@@ -205,7 +205,7 @@ describe("the way in", () => {
 	test("a server with no Google and no mail offers only what it has", async () => {
 		const neither = { mail: false, outside: null, finger: null, numbers_sent_to: null };
 		const page = await open({ state: { ...out, entrance: neither } });
-		await has(page, "Questo server non manda mail e non ha Google");
+		await has(page, "Questo server non manda mail e non ha l’accesso con Google");
 		expect(await page.$("input")).toBeNull();
 		await page.done();
 	}, 30_000);
@@ -214,7 +214,7 @@ describe("the way in", () => {
 		const page = await open({ state: world() });
 		await page.waitForSelector("nav li");
 		await page.evaluate(() => window.core.access({ is: "signed_out", note: "ended", invited: false }));
-		await has(page, "la copia su questo dispositivo è stata cancellata");
+		await has(page, "la copia qui è stata cancellata");
 		expect(await text(page)).not.toContain("Catalogo di primavera");
 		await page.done();
 	}, 30_000);
@@ -338,7 +338,7 @@ describe("settings", () => {
 		const held = { ...ME, held_until: Date.UTC(2027, 0, 9, 12), another: true };
 		const page = await open({ state: world({ account_of: held }) });
 		await has(page, "Password e account collegati sono chiusi fino al 9 gennaio.");
-		await has(page, "dì di sì da un tuo dispositivo");
+		await has(page, "dì di sì da un altro tuo dispositivo");
 		await devices(page);
 		expect(await page.$("[aria-label='Scollega iPhone']")).toBeNull();
 		await page.done();
@@ -482,7 +482,7 @@ describe("devices", () => {
 		await devices(page);
 		for (const said of [
 			"Non raggiungibile dal",
-			"Vera chiederà conferma ogni volta",
+			"Vera ti chiede prima di ogni comando",
 			"omp non si scarica",
 			"/srv/progetti non c'è più",
 			"/srv/dati non è condivisa: contiene un socket",
@@ -565,7 +565,7 @@ describe("devices", () => {
 		const code = 'input[autocapitalize="characters"]';
 		await page.type(code, "WRONG");
 		await page.keyboard.press("Enter");
-		await has(page, "Codice non valido o scaduto");
+		await has(page, "Codice sbagliato o scaduto");
 		await page.$eval(code, (e) => (e as HTMLInputElement).select());
 		await page.type(code, "ABCD-EFGH");
 		await page.keyboard.press("Enter");
@@ -619,10 +619,10 @@ describe("devices", () => {
 		await press(page, "Collega un computer");
 		await page.type('input[autocapitalize="characters"]', "ABCD-EFGH");
 		await page.keyboard.press("Enter");
-		await has(page, "Nome e sistema li dichiara il computer");
+		await has(page, "Nome e sistema li dice il computer");
 		await has(page, "Visto dal server");
 		await press(page, "No");
-		await has(page, "La richiesta non è più aperta");
+		await has(page, "La richiesta è chiusa");
 		expect(await text(page)).not.toContain("non è entrato");
 		await page.done();
 	}, 30_000);
@@ -647,7 +647,7 @@ describe("devices", () => {
 		await page.type('input[autocapitalize="characters"]', "ABCD-EFGH");
 		await page.keyboard.press("Enter");
 		await has(page, "Debian 13");
-		await has(page, "Vera chiederà conferma ogni volta");
+		await has(page, "Vera ti chiede prima di ogni comando");
 		await press(page, "No");
 		await announced(page, "Server di casa non è entrato.");
 		expect(await calls(page, "refuse_computer")).toEqual([{ request: "r1" }]);
@@ -678,7 +678,7 @@ describe("no dead end, and nothing lost", () => {
 		const page = await open({ state: { access: { is: "naming" } }, fails: { name_newcomer: "expired" } });
 		await page.type("input[autocomplete=name]", "Sara Riva");
 		await press(page, "Entra");
-		await has(page, "Ricomincia da capo");
+		await has(page, "Ricomincia");
 		await press(page, "Indietro");
 		await title(page, "Crea il tuo account");
 		expect(await calls(page, "cancel_sign_in")).toHaveLength(1);
@@ -767,7 +767,7 @@ describe("no dead end, and nothing lost", () => {
 		await page.waitForSelector(`[data-inline] ${six}`);
 		await page.type(`[data-inline] ${six}`, "111111");
 		// Said also to whoever does not see the screen.
-		await announced(page, "I numeri non sono giusti. Controlla l'ultima mail.");
+		await announced(page, "Numeri sbagliati. Guarda l’ultima mail.");
 		await page.type(`[data-inline] ${six}`, "123456");
 		await has(page, "AB2C-DE3F-GH4J");
 		await page.keyboard.press("Escape");

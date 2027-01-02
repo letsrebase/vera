@@ -25,7 +25,7 @@ const all = words({
 	en: {
 		running: "Running",
 		waiting: "Waiting for your yes",
-		theirs: "Waiting for a yes of who gave the work",
+		theirs: "Waiting for a yes from whoever started the job",
 		halted: "Stopped halfway",
 		unknown: "No result yet",
 		failed: "Failed",

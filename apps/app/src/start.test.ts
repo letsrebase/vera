@@ -293,8 +293,8 @@ describe("before a first answer", () => {
 
 	test("a copy that failed and a disk nearly full are said on Today", async () => {
 		const page = await open({ state: world({ upkeep: { copy_failed: true, disk_low: true } }) });
-		await has(page, "La copia di oggi dei tuoi dati non è riuscita.");
-		await has(page, "Il disco di questo computer è quasi pieno");
+		await has(page, "Oggi la copia dei tuoi dati non è riuscita.");
+		await has(page, "Il disco è quasi pieno");
 		await page.evaluate(axe.source);
 		expect(await violations(page)).toEqual([]);
 		await page.done();

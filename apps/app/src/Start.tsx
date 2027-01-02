@@ -28,7 +28,7 @@ const all = words({
 		job: "Che lavoro vuoi dare?",
 		where: "In quale spazio",
 		personal: "Personale",
-		never: "Per iniziare una conversazione serve collegarsi al server almeno una volta.",
+		never: "Per iniziare serve collegarsi al server almeno una volta.",
 		who: "Con quale agente",
 	},
 	en: {

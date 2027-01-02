@@ -65,7 +65,7 @@ test("an edit shows the file, what goes and what comes, and every line of it", (
 	const on = shown(JSON.stringify({ input: edit, i: "Fixing" }));
 	for (const one of ["a.js", "b.js", "uno();", "  due();", "tre();", "quattro();", "@@:newer x", "y", "Fixing"])
 		expect(on).toContain(one);
-	expect(on).toContain("Goes");
+	expect(on).toContain("Remove");
 	expect(patch("no patch")).toBeUndefined();
 });
 

@@ -18,7 +18,7 @@ const all = words({
 		done: "Fatto",
 		todo: "Da fare",
 		image: "Immagine",
-		copyFailed: "Non è stato possibile copiare",
+		copyFailed: "Copia non riuscita",
 		tooMuch: "Questo messaggio è troppo complesso da formattare: è mostrato come testo.",
 	},
 	en: {
@@ -29,7 +29,7 @@ const all = words({
 		done: "Done",
 		todo: "To do",
 		image: "Image",
-		copyFailed: "It could not be copied",
+		copyFailed: "Couldn’t copy",
 		tooMuch: "This message is too complex to format: it is shown as text.",
 	},
 });

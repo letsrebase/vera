@@ -41,7 +41,7 @@ const all = words({
 		repository: "È un progetto git: gli agenti lavorano su una copia, i tuoi file non cambiano.",
 		project: "È dentro il progetto git",
 		whole:
-			"Gli agenti lavorano su una copia di tutto il progetto, con tutta la sua storia, partendo da questa cartella. I tuoi file non cambiano.",
+			"Gli agenti lavorano su una copia di tutto il progetto, storia compresa, partendo da questa cartella. I tuoi file non cambiano.",
 		plain: "Gli agenti scrivono direttamente in questa cartella.",
 		keys: "Contiene chiavi o password: gli agenti potranno leggerle.",
 		programs: "Contiene programmi che esegui: gli agenti potrebbero cambiarli.",
@@ -63,7 +63,7 @@ const all = words({
 		repository: "It is a git project: agents work on a copy, your files don't change.",
 		project: "It is inside the git project",
 		whole:
-			"Agents work on a copy of the whole project, with all its history, starting in this folder. Your files don't change.",
+			"Agents work on a copy of the whole project, history included, starting from this folder. Your files don’t change.",
 		plain: "Agents write directly in this folder.",
 		keys: "It holds keys or passwords: agents will be able to read them.",
 		programs: "It holds programs you run: agents could change them.",

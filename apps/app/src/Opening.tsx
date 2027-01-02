@@ -3,7 +3,7 @@ import look from "./App.module.css";
 
 const all = words({
 	it: { opening: "Apro Vera…", retry: "Riprova" },
-	en: { opening: "Opening Vera…", retry: "Retry" },
+	en: { opening: "Opening Vera…", retry: "Try again" },
 });
 
 /** One wait for the whole start, though it has two parts: who is here, and then what they have. */
