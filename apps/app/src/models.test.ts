@@ -320,7 +320,7 @@ describe("connecting", () => {
 		const id = await begun(page);
 		const heard = signing({ ...HEARD, id, replaces: "a9" }, { listening: true });
 		await page.evaluate((s) => window.core.signIns([s]), heard);
-		await has(page, "Entrando sostituisci l'account Claude di prima con quello che usi adesso.");
+		await has(page, "Entrando sostituisci l’account Claude di prima con questo.");
 		await settle(page);
 		// Not covered by a page that would have opened by itself.
 		expect(await calls(page, "open_link")).toEqual([]);
@@ -335,7 +335,7 @@ describe("connecting", () => {
 		await onAccount(page, "a9", "Aggiungi un altro account");
 		const id = await begun(page);
 		await page.evaluate((s) => window.core.signIns([s]), signing({ ...HEARD, id }, { listening: true }));
-		await has(page, "Entrando sostituisci l'account Claude di prima");
+		await has(page, "Entrando sostituisci l’account Claude di prima");
 		expect(await calls(page, "open_link")).toEqual([]);
 		await page.done();
 	}, 60_000);

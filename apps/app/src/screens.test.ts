@@ -629,7 +629,7 @@ const SCREENS: Record<string, { seed: Seeded; go?(page: Page, lang: "it" | "en")
 				account_of: { ...ME, held_until: 1798600000000, another: true, code_used_at: 1798000000000 },
 			},
 		},
-		go: (page, lang) => has(page, lang === "it" ? "i tuoi account fino al" : "your accounts until").then(() => {}),
+		go: (page, lang) => has(page, lang === "it" ? "non può toccare" : "has no access").then(() => {}),
 	},
 	"finger-offered": {
 		seed: { state: world({ conversations: [{ ...world().conversations[0], stands: "done" }] }) },

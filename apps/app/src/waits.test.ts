@@ -413,7 +413,7 @@ const FAILURES: Record<string, Failing> = {
 	"who is here, on the first screen": {
 		seed: { state: out(SIGNED_OUT), fails: { owner: NO } },
 		mark: "main [data-wait]",
-		says: "Il tuo primo agente ti aspetta",
+		says: "Crea il tuo account",
 	},
 	"getting in with a name": {
 		seed: failing(out(SIGNED_OUT, NEW), "enter_as_owner", "offline"),
@@ -555,7 +555,7 @@ const FAILURES: Record<string, Failing> = {
 			await press(page, "Nuova cartella", "[role=menuitem], [role=menuitemradio]");
 		},
 		mark: 'button[aria-label="Lavora in una cartella"] > [data-wait]',
-		says: "non si può dare",
+		says: "non si affida",
 	},
 	"a fingerprint": {
 		seed: failing(world(), "save_finger", "offline"),
