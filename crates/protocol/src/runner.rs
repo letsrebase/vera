@@ -8,9 +8,9 @@
 //! missed.
 
 use crate::{
-    AccountId, ActionId, AgentId, Ask, ComputerId, ConversationId, Decision, Ending, FileRef,
-    Machine, MessageId, Missing, Permissions, Piece, Progress, Refusal, Reply, RequestId, RuleId,
-    Update, What,
+    AccountId, ActionId, AgentId, Ask, ComputerId, ConversationId, Decision, Ending, FileDiff,
+    FileRef, Machine, MessageId, Missing, Permissions, Piece, Progress, Refusal, Reply, RequestId,
+    RuleId, Update, What,
 };
 use serde::{Deserialize, Serialize};
 
@@ -63,6 +63,16 @@ pub enum FromRunner {
     Stale {
         conversation: ConversationId,
         lease: i64,
+    },
+    /// The answer to [`ToRunner::Look`]. It is not numbered: a device that misses it asks again.
+    Looked {
+        conversation: ConversationId,
+        lease: i64,
+        path: String,
+        whole: bool,
+        unsaved: bool,
+        /// Nothing when the file is not of the changes or cannot be read.
+        file: Option<Box<FileDiff>>,
     },
     /// A part of the whole input or output of a step, confirmed with [`ToRunner::Stored`].
     Whole {
@@ -147,6 +157,14 @@ pub enum ToRunner {
         part: Part,
         /// Bytes held from the start.
         upto: u64,
+    },
+    /// Somebody looks at this file of the changes of a conversation.
+    Look {
+        conversation: ConversationId,
+        lease: i64,
+        path: String,
+        whole: bool,
+        unsaved: bool,
     },
     /// Not yours, or not yours any more: stop it and forget it.
     Lost { conversation: ConversationId },
@@ -298,6 +316,12 @@ pub enum Order {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         words: Vec<ActionId>,
     },
+    /// The commits of the job, up to the one the person looked at, are brought into that branch of their project.
+    Merge {
+        from: String,
+        commit: String,
+        into: String,
+    },
 }
 
 /// One thing that happened in a conversation, in order.
@@ -325,6 +349,10 @@ pub enum Report {
     /// Nothing waits for it any more.
     Withdrawn {
         request: RequestId,
+    },
+    /// What the job changed, when that changes. The last one takes the place of the ones before.
+    Review {
+        review: Box<crate::Review>,
     },
     /// The order is done: it is not sent again.
     Done {

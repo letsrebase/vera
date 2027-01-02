@@ -168,6 +168,9 @@
 .reached small.bad {
 	color: var(--danger);
 }
+.changed {
+	display: flex;
+}
 .cost {
 	padding: 0 var(--space-2);
 	font: var(--text-caption);
