@@ -251,6 +251,8 @@ pub struct Setup {
 
 /// The name of the question by which the extension asks for a call to be decided.
 const GATE: &str = "vera:gate";
+/// And the one by which it publishes the work of a copy, once that was allowed.
+const PUBLISH: &str = "vera:publish";
 /// And of the one by which the agent proposes a folder.
 const FOLDER: &str = "vera:folder";
 /// The tool that asks it.
@@ -426,7 +428,11 @@ impl Session {
 
     /// Lets a call of a [`Gate`] run, or not.
     pub fn pass(&self, id: &str, allowed: bool) -> Result<(), Error> {
-        let value = if allowed { "Allow" } else { "Deny" };
+        self.tell_asked(id, if allowed { "Allow" } else { "Deny" })
+    }
+
+    /// The answer to what the extension asked of the runner.
+    pub fn tell_asked(&self, id: &str, value: &str) -> Result<(), Error> {
         self.rpc
             .send(&ExtensionUiResponse::ValueUiResponse(ValueUiResponse {
                 id: id.to_owned(),
@@ -637,7 +643,8 @@ fn tools(setup: &Setup) -> (Vec<String>, Vec<String>) {
     if tools.iter().any(|t| t == "ast_edit") {
         tools.extend(PREVIEWS.iter().map(|t| (*t).to_owned()));
     }
-    // Each call of a helper is decided, see the extension. Starting helpers is the job's too, unless it asks nothing.
+    // Each call of a helper is decided, see the extension. Questions are the job's, as is what its person is told of
+    // the changes, and so is starting helpers unless it asks nothing.
     let mut helpers: Vec<String> = tools
         .iter()
         // Questions and files for the person are the job's: its helpers answer to the job.
@@ -645,6 +652,7 @@ fn tools(setup: &Setup) -> (Vec<String>, Vec<String>) {
             !["ask", PROPOSING, "give_file"].contains(&t.as_str())
                 && (*t != "task" || setup.approval == Approval::Never)
         })
+        .filter(|t| !crate::OWN_TOOLS.contains(&t.as_str()))
         .cloned()
         .collect();
     helpers.push("yield".into());
@@ -1100,6 +1108,22 @@ impl Listener {
                     }
                     // A call that cannot be read is not run.
                     Err(_) => dismiss(&self.rpc, id),
+                }
+            }
+            ExtensionUiRequest::Input(input) if input.title.starts_with(PUBLISH) => {
+                #[derive(serde::Deserialize)]
+                struct Asked {
+                    title: String,
+                    body: String,
+                }
+                match serde_json::from_str::<Asked>(&input.title[PUBLISH.len()..]) {
+                    Ok(asked) => {
+                        let (title, body) = (unjoined(&asked.title), unjoined(&asked.body));
+                        let id = input.id;
+                        self.tell(Event::Publish { id, title, body }).await;
+                        Ok(())
+                    }
+                    Err(_) => dismiss(&self.rpc, input.id),
                 }
             }
             ExtensionUiRequest::Select(SelectUiRequest {
